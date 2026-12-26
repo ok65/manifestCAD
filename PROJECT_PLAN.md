@@ -33,15 +33,19 @@ Each slice ends in a runnable demonstration and focused tests. The slices are de
 | Slice | Deliverable | Exit demonstration |
 |---|---|---|
 | S0 — Baseline (done) | v0.1 JSON document, history, autosave, minimal geometry adapter | Drilled cube; rollback restores full cube; STEP round-trip; 25 tests passed in cloud |
-| S1 — Sketch-first geometry | Sketch-only build result, basic profile creation and extrusion | Using JSON alone, define rectangle/circle on datum, view its profile output, extrude, edit dimensions and regenerate |
-| S2 — Interactive viewport spike | Native shape display and picking; GUI-independent viewport contract | Render generated solid; orbit/pan/zoom; pick face/edge/vertex; display a temporary line/plane and align camera |
+| S1 — Sketch-first geometry (complete) | Sketch-only build result, basic profile creation and extrusion | Using JSON alone, define rectangle/circle on datum, view its profile output, extrude, edit dimensions and regenerate |
+| S2 — Interactive viewport spike (next) | Native shape display and picking; GUI-independent viewport contract | Render generated solid; orbit/pan/zoom; pick face/edge/vertex; display a temporary line/plane and align camera |
 | S3 — First vertical UI slice | Radial command registry, contextual menu, numeric feature input and history | Create a sketch and extrude from the viewport; change depth; save and reopen; no command-line interaction needed |
 | S4 — Face sketches and snapping | Plane placement, selection references, existing geometry projection, cut | Select a planar face; create sketch, snap to a projected edge/vertex; cut a hole; regenerate after changing base dimensions |
 | S5 — Constraint-driven sketches | Candidate solver adapter, constraint entities, dimensions and dragging | Draw a rectangle, apply coincidence/horizontal/vertical and dimensional constraints, edit width; extrusion updates |
 | S6 — Useful mechanical features | Fillet/chamfer, reference planes, simple pattern/mirror; expand reference resolver | Design a mounting bracket, add holes/rounds, edit original dimensions without silently changing referenced edges |
 | S7 — First usable release | Robust editing, undo/redo, failures, persistence, export, packaging | Build a bracket from blank project through final export entirely in UI; reopen, rollback, edit, export again |
 
-### S1 — Sketch-first geometry (done)
+### S1 — Sketch-first geometry (complete)
+
+Verified on Windows with Python 3.12 and build123d 0.10.0. All 37 headless tests passed.
+`python -m examples.sketch_first` regenerated the edited plate after rollback, rollforward
+and reopening, then cut six holes in one operation.
 
 - Agree a small build-result contract returning generated solids and sketch/reference geometry, with per-feature IDs and diagnostics (backend-neutral public API; native handles allowed inside result). Preserve or explicitly migrate the current output_model() behaviour.
 - Support a sketch as the first operation on XY, XZ or YZ datum planes; no solid required. Use explicit plane origin/orientation and local coordinates.
@@ -52,7 +56,17 @@ Each slice ends in a runnable demonstration and focused tests. The slices are de
 
 **Acceptance:** New document → sketch → inspect profile → extrude → edit sketch dimension → different valid solid → rollback to sketch-only → rollforward → save/reopen → same valid geometry. Include a runnable example and tests.
 
-### S2 — Viewport feasibility spike
+### S2 — Viewport feasibility spike (next)
+
+#### Viewport design rules for S2 and later slices
+
+- **Context is king.** Show controls when the selection or active task makes them useful. Dismiss temporary controls when the task ends or the user cancels.
+- **Static buttons are the enemy.** Default to contextual actions. Require a specific reason for any permanent button.
+- **CAD first.** Give the model the full window by default. Let menus, dimensions and history borrow space temporarily without resizing or moving the view.
+
+For S2, test a clear idle viewport, local hover and selection feedback, and a temporary
+plane and line that can be dismissed together. Keep the radial command menu and
+numeric editing in S3.
 
 - Verify build123d/OCP native geometry can be handed directly to AIS. Test the chosen GUI integration (Tkinter if practical); use a different shell only if the embedding spike demands it.
 - Test relevant desktop environment(s), especially Windows if that is the intended client; cloud headless tests alone cannot prove interactive graphics work.
