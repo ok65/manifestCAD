@@ -41,7 +41,7 @@ Each slice ends in a runnable demonstration and focused tests. The slices are de
 | S6 — Useful mechanical features | Fillet/chamfer, reference planes, simple pattern/mirror; expand reference resolver | Design a mounting bracket, add holes/rounds, edit original dimensions without silently changing referenced edges |
 | S7 — First usable release | Robust editing, undo/redo, failures, persistence, export, packaging | Build a bracket from blank project through final export entirely in UI; reopen, rollback, edit, export again |
 
-### S1 — Sketch-first geometry (next)
+### S1 — Sketch-first geometry (done)
 
 - Agree a small build-result contract returning generated solids and sketch/reference geometry, with per-feature IDs and diagnostics (backend-neutral public API; native handles allowed inside result). Preserve or explicitly migrate the current output_model() behaviour.
 - Support a sketch as the first operation on XY, XZ or YZ datum planes; no solid required. Use explicit plane origin/orientation and local coordinates.
@@ -122,10 +122,10 @@ Keep the first usable release single-body and sketch/extrude focused. Multiple b
 
 ## Initial development backlog
 
-- [ ] S1.1 Define result and geometry reference interfaces.
-- [ ] S1.2 Add datum sketch, closed profile geometry and sketch-only result.
-- [ ] S1.3 Add sketch-first additive extrusion regression tests.
-- [ ] S1.4 Verify plane reassignment rules and reject invalid backward/forward references.
-- [ ] S1.5 Add example, update documentation and rerun full regression suite.
+- [x] S1.1 Define result and geometry reference interfaces.
+- [x] S1.2 Add datum sketch, closed profile geometry and sketch-only result.
+- [x] S1.3 Add sketch-first additive extrusion regression tests.
+- [x] S1.4 Verify plane reassignment rules and reject invalid backward/forward references.
+- [x] S1.5 Add example, update documentation and rerun full regression suite.
 - [ ] S2.1 Spike native OCCT AIS viewport integration.
 - [ ] S2.2 Prove selection and overlay interface.

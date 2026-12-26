@@ -72,15 +72,75 @@ hard links for no-overwrite publication; the destination filesystem must support
 The runtime source of truth is the private document; returned data is detached to prevent
 untracked mutations. Geometry itself is never persisted in the JSON.
 
-## Geometry generator
+## Sketch-first geometry
 
-Implement `generate(document: dict) -> Any`. Return solids, native handles or a richer
-geometry result as needed. The included build123d adapter only demonstrates one body,
-a box (minimum corner at position), a single circular sketch in an XY or original box-top
-plane, fixed-depth additive/subtractive extrusions, and native shape output. Dimensions
-in the example are millimetres. It does not resolve global parameter expressions, sketch
-constraints, arbitrary references, multiple bodies, or full persistent topology naming.
-It reports unsupported operation types and invalid references, not silently substituting
-different geometry. There is no viewport or UI.
+Run `python -m examples.sketch_first` from the repository root. It builds a plate,
+changes its width, rolls back to the sketch, restores the extrusion and reopens the
+saved JSON. A single cut then drills six holes through the plate.
 
-The next architectural decision is the geometry result and topology-reference contract.
+### Build output
+
+The generator receives a detached document. Existing `generate(document)` and
+`model.output_model()` calls return the native body or `None` when there is no body.
+For sketch previews, use the richer build result:
+
+    generator = Build123dGenerator()
+    result = generator.build(model.active_document(cursor=1))
+    for sketch_id, profile in result.profiles.items():
+        print(sketch_id, sum(face.area for face in profile.faces))
+
+- `solid` and `solid_id` give the current body and its last producing operation.
+  Both are `None` before the first solid.
+- `profiles` maps each enabled sketch ID to its plane and filled faces in world coordinates.
+  Face order is incidental. Reference the sketch by operation ID.
+- `reference_planes[(box_id, "face_top")]` is the original box-top plane.
+  Regeneration recreates the native handles. Only design intent goes into JSON.
+- Builds stop at the first invalid operation. `GeometryError` identifies its name, ID and cause.
+
+### Sketch parameters
+
+This sketch extrudes into a plate with two holes. The construction line crosses the
+outline without dividing the plate.
+
+```json
+{
+  "plane": {"type": "datum", "name": "XY"},
+  "geometry": [
+    {"id": "plate", "type": "rectangle", "centre": [0, 0], "width": 30, "height": 10},
+    {"id": "left", "type": "circle", "centre": [-10, 0], "radius": 2},
+    {"id": "right", "type": "circle", "centre": [10, 0], "radius": 2},
+    {"id": "axis", "type": "line", "start": [-16, 0], "end": [16, 0], "construction": true}
+  ],
+  "constraints": []
+}
+```
+
+Coordinates are local pairs in millimetres. XY, XZ and YZ start at the world origin
+and face +Z, −Y and +X respectively. To reassign a sketch, update its `plane` parameter.
+For example, `{"feature": "base", "entity": "face_top"}` uses an earlier enabled box's
+original top plane, with the origin at its minimum X and Y and maximum Z.
+
+Circles and axis-aligned rectangles are closed. Lines use `start` and `end`. Circular
+arcs use `start`, `mid` (a point on the arc) and `end`. Line and arc endpoints join
+in any order or direction with a tolerance of 0.000001 mm. Give entities unique
+string IDs within a sketch and keep them when editing dimensions. Legacy entities
+may omit IDs. Any entity can be marked `"construction": true`.
+
+Every sketch needs at least one closed modelling loop. The first boundary fills,
+the next nested boundary leaves a hole, and the third creates an island.
+Open, touching, crossing or self-intersecting boundaries fail the build.
+The document stores constraints. The generator rejects nonempty constraint lists
+until sketch solving is available.
+
+### Extrusion
+
+Use `{"profile": "outline", "mode": "add", "depth": 5}` to extrude every filled
+region of the earlier enabled sketch with ID `outline`. The default direction follows
+the plane normal. Use `"direction": "reverse"` to go the other way. A cut uses
+`"mode": "subtract"` against the existing body. To drill several holes, sketch the
+discs together and subtract once. Each operation must leave exactly one connected
+solid, so a first additive extrusion of disconnected discs fails.
+
+This headless backend supports fixed depths and the original box and sketch plane
+references described above. Arbitrary face references, parameter expressions,
+interactive drawing and the viewport are later work.
