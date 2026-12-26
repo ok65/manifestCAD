@@ -45,7 +45,7 @@ To open your own document, pass its JSON path, for example `python app.py "my pa
 | Escape | Cancel the open radial menu |
 | Shift + left-drag or middle-drag | Pan |
 | Wheel up / down | Zoom in / out around the pointer |
-| Left-click a face of the lower-left cube | Snap to that view, keeping the zoom, camera target and part selection |
+| Left-click a face of the lower-left cube | Rotate to that view, keeping the zoom, camera target and part selection |
 | F | Fit the part to the window |
 | N | Look straight at the selected planar face, centred at the current zoom |
 | T | Hide or show the operation tree without moving the camera |
@@ -78,17 +78,23 @@ With no selection, the wheel uses the flat face under the pointer.
 1. Click a flat face. Hold the right button, drag up through **Sketch**, then
    slightly left into **Coincident** and release. **Offset** is disabled.
    The app saves an empty sketch and fits the face squarely into view.
-2. Press the right button at the intended centre. Drag right through
-   **Shapes** to **Circle** and release. The centre stays at the original press.
-3. Move to preview the radius and left-click to save. Repeat to add more circles.
-   The wheel zooms and middle-drag pans while you draw.
-4. **Escape** dismisses the menu, cancels a pending circle or exits the sketch,
-   in that order. **Sketch → Finish** also returns to the previous camera.
+2. Right-drag to **Shapes → Circle**. A small circle follows the cursor while
+   the tool is active.
+3. Left-click the centre and then the rim, or drag from centre to rim and
+   release. Keep placing circles with the same tool. Use the wheel to zoom
+   or middle-drag to pan.
+4. **Escape** clears the tool and its unfinished preview. If the wheel is open,
+   Escape closes it first. With no tool active, **Escape** or **Sketch → Finish**
+   restores the previous camera.
    Placed circles are already saved. Double-click a sketch in the tree to resume.
 
 Unused sketches appear as blue outlines. Double-click a nested sketch to edit
 the profile used by an extrusion. Each click that places a circle rebuilds the
 active history before autosaving. An invalid edit leaves the last saved sketch intact.
+
+Face alignment, sketch entry and exit, view cube turns and zoom ease into
+position. Drag to orbit or pan to interrupt a move in model view. Wheel zoom
+stays anchored at the pointer and counts every notch.
 
 The upper-left tree floats over the model and shows the document's full history. Click the part name or
 a chevron to fold a branch. Click a label to mark it in bold.

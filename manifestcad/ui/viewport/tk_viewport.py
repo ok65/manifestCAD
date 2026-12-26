@@ -24,8 +24,8 @@ class TkViewport(tk.Frame):
         # OCCT paints the background. Tk erasing it on expose can blank the OpenGL view.
         super().__init__(parent, background="", borderwidth=0, highlightthickness=0)
         self.context, self.view = create_view(self)
-        self.camera = CameraController(self.view)
-        self.camera.isometric()
+        self.camera = CameraController(self.view, timer=self, on_frame=self._camera_frame)
+        self.camera.isometric(animate=False)
         self._orientation_cube = create_orientation_cube()
         self._solid_id = None
         self._pan_start = None
@@ -46,6 +46,9 @@ class TkViewport(tk.Frame):
         self.bind("<MouseWheel>", self._zoom)
         self.bind("<Key-f>", lambda event: self.fit())
         self.bind("<Key-n>", lambda event: self.normal_to_selection())
+
+    def _camera_frame(self):
+        self.event_generate("<<CameraChanged>>")
 
     @property
     def selection(self) -> SelectionState:
@@ -72,7 +75,7 @@ class TkViewport(tk.Frame):
         for operation_id in visible_profiles:
             self.show_profile(result.profiles[operation_id])
         if fit and (result.solid is not None or visible_profiles):
-            self.fit()
+            self.camera.fit(animate=False)
         else:
             self.view.ZFitAll()
             self.view.Redraw()
@@ -113,6 +116,7 @@ class TkViewport(tk.Frame):
     def _open_menu(self, event):
         if self.menu is None or self._left_press is not None or self._pan_start is not None:
             return
+        self.camera.stop()
         self.focus_set()
         self._hover(event)
         self.menu.open(event.x, event.y, self.selection)
@@ -180,6 +184,7 @@ class TkViewport(tk.Frame):
         if self.menu:
             self.menu.cancel()
         self.focus_set()
+        self.camera.stop()
         self._left_press = None
         self.context.ClearDetected(True)
         self._pan_start = (event.x, event.y)
@@ -205,6 +210,7 @@ class TkViewport(tk.Frame):
     def destroy(self):
         if self.menu:
             self.menu.cancel()
+        self.camera.stop()
         # Release the OpenGL view while Tk still owns a valid HWND.
         self.context.RemoveAll(False)
         self.view.Remove()

@@ -1,10 +1,24 @@
 """Desktop-only Tk/OCCT check. Run with python -m unittest tests.viewport_smoke."""
 import sys
+import time
 import unittest
 
 
 @unittest.skipUnless(sys.platform == "win32", "requires the Windows viewport")
 class ViewportTests(unittest.TestCase):
+    def wait_for_camera(self, root, frame, sample=None):
+        deadline = time.monotonic() + 5
+        samples = set()
+        root.update()
+        while frame.camera.moving:
+            if time.monotonic() >= deadline:
+                self.fail("Camera animation did not finish")
+            if sample:
+                samples.add(sample())
+            root.update()
+            time.sleep(0.003)
+        return samples
+
     def test_ctrl_click_measurements(self):
         from pathlib import Path
         from OCP.V3d import V3d_Zneg
@@ -54,6 +68,7 @@ class ViewportTests(unittest.TestCase):
         self.assertEqual(frame.selection.selected, (first,))
 
         frame.camera.snap_to(V3d_Zneg)
+        self.wait_for_camera(root, frame)
         click((40., 20., 0.), ctrl=True)
         self.assertEqual(len(frame.selection.selected), 2)
         measure("Distance  6.00 mm")
@@ -130,6 +145,7 @@ class ViewportTests(unittest.TestCase):
         # Release directly after a fast drag, with no intervening motion events.
         press(upright)
         move(130, -75, release=True)
+        self.wait_for_camera(root, frame)
         self.assertAlmostEqual(frame.view.Proj()[0], 1)
         self.assertEqual(frame.selection.selected, (start,))
         self.assertIsNone(frame.selection.hovered)
@@ -144,6 +160,7 @@ class ViewportTests(unittest.TestCase):
         self.assertAlmostEqual(frame.view.Proj()[0], 1)
         press((6, 6))
         move(130, -75, release=True)
+        self.wait_for_camera(root, frame)
         self.assertAlmostEqual(frame.view.Proj()[2], 1)
         press((6, 6))
         move(0, 145, release=True)
@@ -194,12 +211,19 @@ class ViewportTests(unittest.TestCase):
         orientation = view.Proj()
         click(view.Convert(6., 20., 36.))
         command(view.Convert(40., 20., 6.), -58, -140)
+        self.wait_for_camera(root, frame)
         self.assertTrue(root.sketch.active)
         self.assertAlmostEqual(view.Proj()[0], 1)
         self.assertEqual(saved()["parameters"]["geometry"], [])
         self.assertEqual(saved()["parameters"]["plane"]["type"], "coincident")
         centre = view.Convert(6., 20., 32.)
-        command(centre, 145, 0)
+        command((310, 300), 145, 0)
+        self.assertIsNone(root.sketch.centre)
+        frame.event_generate("<Motion>", x=centre[0], y=centre[1])
+        root.update()
+        self.assertTrue(root.sketch.find_withtag("tool"))
+        self.assertFalse(root.sketch.find_withtag("preview"))
+        click(centre)
         frame.event_generate("<Motion>", x=centre[0]+36, y=centre[1])
         root.update()
         self.assertTrue(root.sketch.find_withtag("preview"))
@@ -210,11 +234,31 @@ class ViewportTests(unittest.TestCase):
         self.assertAlmostEqual(circle["centre"][0], 20, delta=0.12)
         self.assertAlmostEqual(circle["centre"][1], 32, delta=0.12)
         self.assertAlmostEqual(circle["radius"], 3, delta=0.12)
-        command(centre, 145, 0)
+        # A second circle uses a single drag, without reopening Shapes.
+        start = view.Convert(6., 20., 40.)
+        end = view.Convert(6., 22., 40.)
+        frame.event_generate("<ButtonPress-1>", x=start[0], y=start[1])
+        frame.event_generate("<B1-Motion>", x=end[0], y=end[1])
+        root.update()
+        self.assertTrue(root.sketch.find_withtag("preview"))
+        self.assertEqual(saved()["parameters"]["geometry"], [circle])
+        frame.event_generate("<ButtonRelease-1>", x=end[0], y=end[1])
+        root.update()
+        second = saved()["parameters"]["geometry"][1]
+        self.assertAlmostEqual(second["centre"][1], 40, delta=0.12)
+        self.assertAlmostEqual(second["radius"], 2, delta=0.12)
+        self.assertEqual(root.sketch.tool, "circle")
+        click(view.Convert(6., 20., 24.))
         frame.event_generate("<Escape>")
+        root.update()
         self.assertTrue(root.sketch.active)
         self.assertIsNone(root.sketch.centre)
+        self.assertIsNone(root.sketch.tool)
+        self.assertFalse(root.sketch.find_withtag("tool"))
+        click(centre)
+        self.assertEqual(len(saved()["parameters"]["geometry"]), 2)
         command(centre, 0, -145)
+        self.wait_for_camera(root, frame)
         self.assertFalse(root.sketch.active)
         for a, b in zip(view.Proj(), orientation):
             self.assertAlmostEqual(a, b)
@@ -227,14 +271,19 @@ class ViewportTests(unittest.TestCase):
         x, y = tree.coords(label)
         for _ in range(2):
             click((tree.winfo_x() + round(x) + 5, tree.winfo_y() + round(y)))
+        self.wait_for_camera(root, frame)
         self.assertEqual(root.sketch.operation_id, saved()["id"])
         self.assertAlmostEqual(view.Proj()[0], 1)
         centre = view.Convert(6., 20., 20.)
         command(centre, 145, 0)
+        click(centre)
         click(view.Convert(6., 22., 20.))
         self.assertEqual(saved()["parameters"]["geometry"][0], circle)
-        self.assertEqual(len(saved()["parameters"]["geometry"]), 2)
+        self.assertEqual(len(saved()["parameters"]["geometry"]), 3)
         frame.event_generate("<Escape>")
+        self.assertTrue(root.sketch.active)
+        frame.event_generate("<Escape>")
+        self.wait_for_camera(root, frame)
         self.assertFalse(root.sketch.active)
 
     def test_bracket_tree_edit(self):
@@ -270,6 +319,7 @@ class ViewportTests(unittest.TestCase):
             frame.event_generate("<ButtonRelease-1>", x=x, y=y)
             root.update()
         self.assertTrue(root.sketch.active)
+        self.wait_for_camera(root, frame)
         frame.event_generate("<F2>")
         root.update()
         editor, = [w for w in root.winfo_children() if isinstance(w, OperationEditor)]
@@ -280,7 +330,7 @@ class ViewportTests(unittest.TestCase):
         editor.parameters.delete("1.0", "end")
         editor.parameters.insert("1.0", json.dumps(params))
         editor.save()
-        root.update()
+        self.wait_for_camera(root, frame)
         self.assertFalse(editor.winfo_exists(), editor.error.get())
         self.assertEqual(labels()[-2:], ["Upright holes", "M8 pattern"])
         self.assertEqual(tree.selected_id, "upright_profile")
@@ -328,10 +378,13 @@ class ViewportTests(unittest.TestCase):
 
         self.assertTrue(tree.winfo_ismapped())
         self.assertEqual(frame.winfo_width(), root.winfo_width())
-        self.assertEqual(labels(), ["Drilled cube", "Base", "Cut hole", "Hole profile"])
+        # The example autosaves and may have additional user sketches after the hole.
+        expanded = labels()
+        self.assertEqual(expanded[:4], ["Drilled cube", "Base", "Cut hole", "Hole profile"])
+        collapsed = expanded[:3] + expanded[4:]
         before = camera()
         click_row(2)
-        self.assertEqual(labels(), ["Drilled cube", "Base", "Cut hole"])
+        self.assertEqual(labels(), collapsed)
         frame.focus_force()
         root.update()
         for visible in (False, True):
@@ -340,10 +393,11 @@ class ViewportTests(unittest.TestCase):
             self.assertEqual(tree.winfo_ismapped(), visible)
             self.assertEqual(camera(), before)
             self.assertEqual(frame.winfo_width(), root.winfo_width())
-        self.assertEqual(labels(), ["Drilled cube", "Base", "Cut hole"])
+        self.assertEqual(labels(), collapsed)
         click_row(2)
         click_row(3)
-        self.assertEqual(labels()[-1], "Hole profile")
+        self.assertEqual(labels(), expanded)
+        self.assertEqual(tree.selected_id, "hole_profile")
         self.assertEqual(frame.selection.selected, ())
         self.assertEqual(camera(), before)
 
@@ -366,6 +420,7 @@ class ViewportTests(unittest.TestCase):
         self.assertEqual(len(selected), 1)
         frame.camera.pan(20, 15)
         frame.camera.zoom_at(423, 253, 1)
+        self.wait_for_camera(root, frame)
 
         # From opposite diagonal views the same three screen locations expose
         # opposite world faces. Resize halfway through to check corner anchoring.
@@ -388,6 +443,7 @@ class ViewportTests(unittest.TestCase):
                     frame.event_generate("<Motion>", x=x, y=y)
                     self.assertIsNone(frame.selection.hovered)
                     click(x, y)
+                    self.wait_for_camera(root, frame)
                     self.assertEqual(view.Proj(), tuple(sign * value for value in axis))
                     self.assertEqual(view.Up(), (0, sign, 0) if axis[2] else (0, 0, 1))
                     for a, b in zip(view.At(), target):
@@ -427,15 +483,45 @@ class ViewportTests(unittest.TestCase):
 
         scale = view.Camera().Scale()
         frame.event_generate("<MouseWheel>", x=300, y=240, delta=120)
-        root.update()
-        self.assertLess(view.Camera().Scale(), scale)
+        scales = self.wait_for_camera(root, frame, lambda: view.Camera().Scale())
+        zoomed = view.Camera().Scale()
+        self.assertLess(zoomed, scale)
+        self.assertTrue(any(zoomed < value < scale for value in scales))
         frame.event_generate("<MouseWheel>", x=300, y=240, delta=-120)
-        root.update()
+        self.wait_for_camera(root, frame)
         self.assertAlmostEqual(view.Camera().Scale(), scale)
+
+        for delta in (120, 120, -120):
+            frame.event_generate("<MouseWheel>", x=300, y=240, delta=delta)
+        self.wait_for_camera(root, frame)
+        self.assertAlmostEqual(view.Camera().Scale(), zoomed)
 
         root.geometry("620x460")
         root.update()
         self.assertEqual(view.Window().Size(), (frame.winfo_width(), frame.winfo_height()))
+
+    def test_orbit_and_close_interrupt_camera_motion(self):
+        from OCP.V3d import V3d_Zpos
+        from app import create_window
+
+        root, frame = create_window()
+        camera = frame.camera
+        try:
+            root.update()
+            camera.snap_to(V3d_Zpos)
+            self.assertTrue(camera.moving)
+            before = frame.view.Proj()
+            frame.event_generate("<ButtonPress-1>", x=400, y=300)
+            frame.event_generate("<B1-Motion>", x=470, y=340)
+            frame.event_generate("<ButtonRelease-1>", x=470, y=340)
+            self.assertFalse(camera.moving)
+            self.assertNotEqual(frame.view.Proj(), before)
+
+            frame.event_generate("<MouseWheel>", x=300, y=240, delta=120)
+            self.assertTrue(camera.moving)
+        finally:
+            root.destroy()
+        self.assertFalse(camera.moving)
 
     def test_hover_and_pick_drilled_cube(self):
         from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
@@ -529,7 +615,8 @@ class ViewportTests(unittest.TestCase):
         frame.focus_force()
         root.update()
         frame.event_generate("<KeyPress-n>")
-        root.update()
+        directions = self.wait_for_camera(root, frame, lambda: view.Proj()[2])
+        self.assertTrue(any(before[2] < z < 1 for z in directions))
         self.assertAlmostEqual(view.Proj()[2], 1)
         self.assertEqual(view.At(), (5, 5, 10))
         self.assertAlmostEqual(view.Camera().Scale(), scale)
@@ -539,6 +626,7 @@ class ViewportTests(unittest.TestCase):
         view.SetProj(1, 0, 0)
         view.SetUp(0, 0, 1)
         self.assertTrue(frame.normal_to_selection())
+        self.wait_for_camera(root, frame)
         self.assertAlmostEqual(view.Proj()[2], 1)
         self.assertAlmostEqual(view.Up()[2], 0)
 

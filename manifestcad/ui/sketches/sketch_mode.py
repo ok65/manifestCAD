@@ -19,15 +19,23 @@ class SketchMode(tk.Canvas):
         self.tree = tree
         self.refresh = refresh
         self.operation_id = None
+        self.tool = None
         self.centre = None
+        self._press = None
         self.bind("<Escape>", self._escape)
         self.bind("<Motion>", self._motion)
         self.bind("<ButtonPress-3>", self._menu)
-        self.bind("<ButtonPress-1>", self._click)
+        self.bind("<ButtonPress-1>", self._press_left)
+        self.bind("<ButtonRelease-1>", self._release_left)
+        self.bind("<Leave>", lambda event: self.delete("tool"))
         self.bind("<B1-Motion>", self._drag)
         self.bind("<Configure>", self._redraw)
         self.bind("<Key-n>", lambda event: "break")
-        for gesture in ("<B2-Motion>", "<MouseWheel>", "<Key-f>"):
+        # Drawing coordinates require the final face-on camera. During a turn,
+        # ignore plane input while still allowing Escape and window events.
+        for gesture in ("<MouseWheel>", "<ButtonPress-2>", "<Shift-ButtonPress-1>", "<Key-f>"):
+            self.bind(gesture, self._wait_for_plane)
+        for gesture in ("<B2-Motion>", "<<CameraChanged>>"):
             viewport.bind(gesture, self._redraw, add="+")
 
     @property
@@ -83,16 +91,26 @@ class SketchMode(tk.Canvas):
         local = self.plane.to_local_coords(point)
         return local.X, local.Y
 
+    def _wait_for_plane(self, event):
+        if self.frame.camera.moving and not self.frame.camera.zooming:
+            return "break"
+
     def _menu(self, event):
+        if self._wait_for_plane(event):
+            return "break"
+        self.frame.camera.stop()
         # Drawing commands use the plane, so avoid highlighting the solid beneath it.
         self.frame.focus_set()
         self.frame.menu.open(event.x, event.y, self.frame.selection)
         return "break"
 
     def _start_circle(self):
-        x, y = self.frame.menu.press_point
-        self.centre = self._local(x, y)
-        self._preview_at_pointer()
+        self._set_tool("circle")
+
+    def _set_tool(self, tool):
+        self.tool = tool
+        self._press = self.centre = None
+        self._redraw()
 
     def _preview_at_pointer(self):
         frame = self.frame
@@ -103,17 +121,27 @@ class SketchMode(tk.Canvas):
         # Keep orbit locked, even if the user changes Shift during a drag.
         if self.frame.pan_drag(event):
             self._redraw()
+        elif self._press is not None:
+            self._preview(event.x, event.y)
         return "break"
 
     def _motion(self, event):
         if event.state & 0x0700:
             return
-        if self.centre is not None:
+        if self.tool:
             self._preview(event.x, event.y)
         return "break"
 
     def _preview(self, x, y):
+        self.delete("tool")
         self.delete("preview")
+        # Offset the badge so the crosshair and exact placement point stay visible.
+        left = x + 12 if x + 32 < self.winfo_width() else x - 28
+        top = y + 12 if y + 32 < self.winfo_height() else y - 28
+        self.create_oval(left, top, left+15, top+15, outline="white", width=5, tags="tool")
+        self.create_oval(left, top, left+15, top+15, outline="#00675f", width=2, tags="tool")
+        if self.centre is None:
+            return
         cx, cy = self.frame.view.Convert(*self.plane.from_local_coords((*self.centre, 0)))
         r = math.hypot(x - cx, y - cy)
         self.create_oval(cx-r, cy-r, cx+r, cy+r, outline="#007466", width=2, tags="preview")
@@ -121,36 +149,53 @@ class SketchMode(tk.Canvas):
         self.create_oval(cx-3, cy-3, cx+3, cy+3, fill="#007466", outline="white", tags="preview")
         radius = math.dist(self.centre, self._local(x, y))
         text = (f"{self.name}    ·    R {radius:.2f} {self.units}"
-                "    ·    Click to place    ·    Esc cancels")
+                "    ·    Click to place    ·    Esc clears tool")
         self.itemconfigure("hint", text=text)
         self._backdrop()
 
-    def _click(self, event):
+    def _press_left(self, event):
+        if self._wait_for_plane(event):
+            return "break"
+        self.frame.camera.stop()
         if event.state & 1:
             return  # Shift + left drag pans.
         self.frame.focus_set()
         self.frame.menu.cancel()
-        if self.centre is not None:
-            radius = math.dist(self.centre, self._local(event.x, event.y))
-            if radius <= 1e-6:
-                return "break"
-            try:
-                self.session.add_circle(self.operation_id, self.centre, radius)
-            except (OSError, RuntimeError, ValueError) as exc:
-                messagebox.showerror("Cannot place circle", str(exc), parent=self.master)
-                return "break"
-            self.centre = None
-            self.refresh()
-            self._show_profile()
-            self._redraw()
+        if self.tool:
+            starting = self.centre is None
+            if starting:
+                self.centre = self._local(event.x, event.y)
+            self._press = event.x, event.y, starting
+            self._preview(event.x, event.y)
+        return "break"
+
+    def _release_left(self, event):
+        if self._press is None:
+            return  # A pan still needs the viewport's release handler.
+        x, y, starting = self._press
+        self._press = None
+        # Allow a little jitter on the first click. A deliberate drag places immediately.
+        if starting and max(abs(event.x - x), abs(event.y - y)) < 4:
+            return "break"
+        radius = math.dist(self.centre, self._local(event.x, event.y))
+        if radius <= 1e-6:
+            return "break"
+        try:
+            self.session.add_circle(self.operation_id, self.centre, radius)
+        except (OSError, RuntimeError, ValueError) as exc:
+            messagebox.showerror("Cannot place circle", str(exc), parent=self.master)
+            return "break"
+        self.centre = None
+        self.refresh()
+        self._show_profile()
+        self._redraw()
         return "break"
 
     def _escape(self, event):
         if self.frame.menu.active:
             return  # The wheel consumes this Escape.
-        if self.centre is not None:
-            self.centre = None
-            self._redraw()
+        if self.tool:
+            self._set_tool(None)
         else:
             self.finish()
         return "break"
@@ -159,13 +204,15 @@ class SketchMode(tk.Canvas):
         if not self.active:
             return
         self.delete("all")
-        text = f"{self.name}    ·    Right-drag for shapes    ·    Esc to finish"
+        if self.tool:
+            text = f"{self.name}    ·    Circle    ·    Click centre or drag    ·    Esc clears tool"
+        else:
+            text = f"{self.name}    ·    Right-drag for shapes    ·    Esc to finish"
         self.create_text(self.frame.winfo_width()/2, 30, text=text, tags="hint",
                          font=("Segoe UI", 10, "bold"), fill="white")
-        if self.centre is not None:
+        self._backdrop()
+        if self.tool:
             self._preview_at_pointer()
-        else:
-            self._backdrop()
 
     def _backdrop(self):
         self.delete("panel")
@@ -182,9 +229,7 @@ class SketchMode(tk.Canvas):
         frame.configure(cursor="")
         self.place_forget()
         self.delete("all")
-        self.operation_id = self.centre = None
+        self.operation_id = self.tool = self.centre = self._press = None
         self.refresh()
-        frame.view.SetCamera(self._camera)
+        frame.camera.restore(self._camera)
         self._camera = None
-        frame.view.ZFitAll()
-        frame.view.Redraw()

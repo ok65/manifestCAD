@@ -38,7 +38,6 @@ class RadialMenu(tk.Canvas):
         self._viewport = viewport
         self._commands = commands
         self._groups = {}
-        self._origin = None
         self._timer = None
         self._active = (None, None)
         self._font = font.Font(root=self, family="Segoe UI", size=-13, weight="bold")
@@ -52,11 +51,6 @@ class RadialMenu(tk.Canvas):
     @property
     def active(self):
         return bool(self._groups)
-
-    @property
-    def press_point(self) -> tuple[int, int] | None:
-        """Original viewport coordinates of the last press, retained after release."""
-        return self._origin
 
     def open(self, x: int, y: int, selection: SelectionState):
         """Resolve commands just once. Dragging across geometry cannot retarget them."""

@@ -36,10 +36,10 @@ class RadialMenuTests(unittest.TestCase):
         action.assert_not_called()
         self.assertFalse(self.menu.active)
 
-    def test_circle_receives_original_press_after_wheel_shifts_from_edge(self):
-        presses = []
-        self.commands = {"Shapes": {"Circle": lambda: presses.append(self.menu.press_point)}}
+    def test_circle_tool_can_be_chosen_near_an_edge(self):
+        activate = Mock()
+        self.commands = {"Shapes": {"Circle": activate}}
         self.menu.open(1, 400, None)
         self.menu._release(SimpleNamespace(x=self.menu._x + 140 * self.menu._scale, y=400))
-        self.assertEqual(presses, [(1, 400)])
+        activate.assert_called_once_with()
         self.assertFalse(self.menu.active)
