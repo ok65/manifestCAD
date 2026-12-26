@@ -1,0 +1,98 @@
+{
+  "metadata": {
+    "schema_version": 1,
+    "id": "2a3fa84297964d2281d680f89b455ba8",
+    "name": "L bracket",
+    "units": "mm"
+  },
+  "parameters": {},
+  "operations": [
+    {
+      "id": "bracket_profile",
+      "name": "L section",
+      "type": "sketch",
+      "enabled": true,
+      "parameters": {
+        "plane": {"type": "datum", "name": "XZ"},
+        "geometry": [
+          {"id": "bottom", "type": "line", "start": [0, 0], "end": [80, 0]},
+          {"id": "toe", "type": "line", "start": [80, 0], "end": [80, 6]},
+          {"id": "foot", "type": "line", "start": [80, 6], "end": [6, 6]},
+          {"id": "upright", "type": "line", "start": [6, 6], "end": [6, 60]},
+          {"id": "top", "type": "line", "start": [6, 60], "end": [0, 60]},
+          {"id": "back", "type": "line", "start": [0, 60], "end": [0, 0]}
+        ],
+        "constraints": []
+      }
+    },
+    {
+      "id": "bracket",
+      "name": "Bracket",
+      "type": "extrude",
+      "enabled": true,
+      "parameters": {
+        "profile": "bracket_profile",
+        "mode": "add",
+        "depth": 40,
+        "direction": "reverse"
+      }
+    },
+    {
+      "id": "foot_profile",
+      "name": "Foot pattern",
+      "type": "sketch",
+      "enabled": true,
+      "parameters": {
+        "plane": {"type": "datum", "name": "XY"},
+        "geometry": [
+          {"id": "f1", "type": "circle", "centre": [20, 10], "radius": 3.25},
+          {"id": "f2", "type": "circle", "centre": [20, 30], "radius": 3.25},
+          {"id": "f3", "type": "circle", "centre": [65, 10], "radius": 3.25},
+          {"id": "f4", "type": "circle", "centre": [65, 30], "radius": 3.25}
+        ],
+        "constraints": []
+      }
+    },
+    {
+      "id": "foot_cut",
+      "name": "Foot holes",
+      "type": "extrude",
+      "enabled": true,
+      "parameters": {
+        "profile": "foot_profile",
+        "mode": "subtract",
+        "depth": 6,
+        "direction": "forward"
+      }
+    },
+    {
+      "id": "upright_profile",
+      "name": "Upright pattern",
+      "type": "sketch",
+      "enabled": true,
+      "parameters": {
+        "plane": {"type": "datum", "name": "YZ"},
+        "geometry": [
+          {"id": "u1", "type": "circle", "centre": [10, 20], "radius": 3.25},
+          {"id": "u2", "type": "circle", "centre": [30, 20], "radius": 3.25},
+          {"id": "u3", "type": "circle", "centre": [10, 48], "radius": 3.25},
+          {"id": "u4", "type": "circle", "centre": [30, 48], "radius": 3.25}
+        ],
+        "constraints": []
+      }
+    },
+    {
+      "id": "upright_cut",
+      "name": "Upright holes",
+      "type": "extrude",
+      "enabled": true,
+      "parameters": {
+        "profile": "upright_profile",
+        "mode": "subtract",
+        "depth": 6,
+        "direction": "forward"
+      }
+    }
+  ],
+  "timeline": {"cursor": 6}
+}
