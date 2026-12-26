@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "manifestcad"
+version = "0.1.0"
+description = "Backend-independent parametric CAD document prototype"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.setuptools.packages.find]
+include = ["manifestcad*"]
+
+[project.optional-dependencies]
+geometry = ["build123d==0.10.0"]

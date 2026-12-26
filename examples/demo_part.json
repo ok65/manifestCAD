@@ -1,0 +1,63 @@
+{
+  "metadata": {
+    "schema_version": 1,
+    "id": "18f0f367f0994296926c00a8640e3244",
+    "name": "Drilled cube",
+    "units": "mm"
+  },
+  "parameters": {},
+  "operations": [
+    {
+      "id": "base",
+      "name": "Base",
+      "type": "box",
+      "enabled": true,
+      "parameters": {
+        "dimensions": [
+          10,
+          10,
+          10
+        ]
+      }
+    },
+    {
+      "id": "hole_profile",
+      "name": "Hole profile",
+      "type": "sketch",
+      "enabled": true,
+      "parameters": {
+        "plane": {
+          "feature": "base",
+          "entity": "face_top"
+        },
+        "geometry": [
+          {
+            "id": "c1",
+            "type": "circle",
+            "centre": [
+              5,
+              5
+            ],
+            "radius": 2
+          }
+        ],
+        "constraints": []
+      }
+    },
+    {
+      "id": "cut",
+      "name": "Cut hole",
+      "type": "extrude",
+      "enabled": true,
+      "parameters": {
+        "profile": "hole_profile",
+        "mode": "subtract",
+        "depth": 10,
+        "direction": "reverse"
+      }
+    }
+  ],
+  "timeline": {
+    "cursor": 3
+  }
+}
