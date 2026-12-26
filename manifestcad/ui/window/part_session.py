@@ -1,5 +1,6 @@
 """Keep the open JSON model and its last successful geometry together."""
 from pathlib import Path
+from uuid import uuid4
 
 from ...model_3d import Build123dGenerator
 from ...parametric_model import DocumentError, ParametricModel
@@ -24,6 +25,40 @@ class PartSession:
         result = self._generator.build(model.active_document())
         self.model, self.result = model, result
 
+    def _apply(self, change):
+        """Regenerate an unbound draft before applying the same change to disk."""
+        draft = ParametricModel(document=self.model.document)
+        change(draft)
+        result = self._generator.build(draft.active_document())
+        change(self.model)
+        self.result = result
+
+    def create_sketch(self, plane: dict) -> str:
+        names = {operation["name"] for operation in self.model.operations}
+        number = 1
+        while f"Sketch {number}" in names:
+            number += 1
+        operation_id = uuid4().hex
+        parameters = {"plane": plane, "geometry": [], "constraints": []}
+        self._apply(lambda model: model.add_operation(
+            "sketch", parameters, name=f"Sketch {number}", operation_id=operation_id,
+        ))
+        return operation_id
+
+    def add_circle(self, operation_id: str, centre, radius: float) -> None:
+        """Append a circle in local sketch coordinates."""
+        if operation_id not in self.result.profiles:
+            raise DocumentError("Expected an active, enabled sketch.")
+        parameters = self.model.get_operation(operation_id)["parameters"]
+        parameters["geometry"].append({
+            "id": uuid4().hex,
+            "type": "circle",
+            "centre": list(centre),
+            "radius": radius,
+            "constraint": "default",
+        })
+        self._apply(lambda model: model.edit_operation(operation_id, parameters=parameters))
+
     def edit(self, operation_id: str, *, name: str, enabled: bool, parameters_json: str):
         """Edit an existing operation by ID, preserving timeline order and references."""
         parameters = parse_json(parameters_json)
@@ -38,9 +73,4 @@ class PartSession:
                         raise DocumentError(f"Sketch already used by {other['name']}.")
         changes = dict(name=name, enabled=enabled, parameters=parameters)
 
-        # An unbound draft uses exactly the same edit rules, without touching disk.
-        draft = ParametricModel(document=self.model.document)
-        draft.edit_operation(operation_id, **changes)
-        result = self._generator.build(draft.active_document())
-        self.model.edit_operation(operation_id, **changes)
-        self.result = result
+        self._apply(lambda model: model.edit_operation(operation_id, **changes))

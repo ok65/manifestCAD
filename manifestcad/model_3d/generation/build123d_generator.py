@@ -21,6 +21,15 @@ class Build123dGenerator:
         solid = None
         solid_id = None
         references = {}
+        requested = set()
+        for op in document["operations"]:
+            if not op["enabled"] or op["type"] != "sketch":
+                continue
+            ref = op["parameters"].get("plane")
+            if isinstance(ref, dict) and ref.get("type") == "coincident":
+                if isinstance(ref.get("feature"), str):
+                    requested.add(ref["feature"])
+        supports = {}
         profiles: dict[str, SketchProfile] = {}
         for op in document["operations"]:
             if not op["enabled"]:
@@ -35,7 +44,7 @@ class Build123dGenerator:
                     solid, top = make_box(p)
                     references[op_id, "face_top"] = top
                 elif kind == "sketch":
-                    plane = resolve_plane(p["plane"], references)
+                    plane = resolve_plane(p["plane"], references, supports)
                     profiles[op_id] = build_profile(p, plane)
                     continue
                 elif kind == "extrude":
@@ -45,6 +54,11 @@ class Build123dGenerator:
                 solid_id = op_id
                 if not solid.is_valid:
                     raise ValueError("Invalid generated solid")
+                if op_id in requested:
+                    # Keep just the supporting planes, not earlier versions of the body.
+                    supports[op_id] = [
+                        (face.center(), face.normal_at()) for face in solid.faces() if face.is_planar
+                    ]
             except Exception as exc:
                 raise GeometryError(f"{op['name']} ({op_id}): {exc}") from exc
         return BuildResult(solid, solid_id, profiles, references)

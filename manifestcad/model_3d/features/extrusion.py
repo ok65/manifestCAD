@@ -23,6 +23,8 @@ def extrude_profile(parameters, profiles, solid):
     if profile_id not in profiles:
         raise ValueError(f"Expected an earlier enabled sketch, got {profile_id!r}")
     profile = profiles[profile_id]
+    if not profile.faces:
+        raise ValueError(f"Cannot extrude empty sketch {profile_id!r}")
     # Line drawing order may reverse a face's normal. Use the sketch normal for all.
     tool = extrude(
         list(profile.faces),

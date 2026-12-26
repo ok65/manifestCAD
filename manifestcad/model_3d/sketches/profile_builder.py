@@ -55,6 +55,8 @@ def _loops(entities):
                 raise ValueError(f"Invalid or duplicate sketch entity ID: {entity_id!r}")
             ids.add(entity_id)
         try:
+            if entity.get("constraint", "default") != "default":
+                raise ValueError("Unsupported sketch entity constraint")
             curve = _curve(entity)
             if type(entity.get("construction", False)) is not bool:
                 raise ValueError("Construction flag must be boolean")
@@ -115,6 +117,11 @@ def _filled_faces(loops):
 def build_profile(parameters: dict[str, Any], plane: Plane) -> SketchProfile:
     if parameters.get("constraints", []) != []:
         raise ValueError("Sketch constraints are not supported yet")
-    loops = _loops(parameters["geometry"])
+    geometry = parameters["geometry"]
+    if not isinstance(geometry, list):
+        raise ValueError("Sketch geometry must be an array")
+    if not geometry:
+        return SketchProfile(plane, ())
+    loops = _loops(geometry)
     faces = tuple(plane.from_local_coords(face) for face in _filled_faces(loops))
     return SketchProfile(plane, faces)

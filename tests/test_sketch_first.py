@@ -97,7 +97,7 @@ class SketchFirstTests(unittest.TestCase):
         for changes in [
             {"plane": {"type": "datum", "name": "unknown"}},
             {"plane": {"type": "datum", "name": "XY", "feature": "later"}},
-            {"geometry": []},
+            {"geometry": {}},
             {"geometry": [self.circle, {**self.circle, "centre": [10, 10]}]},
             {"geometry": [{**self.circle, "radius": 0}]},
             {"geometry": [{**self.circle, "construction": True}]},
