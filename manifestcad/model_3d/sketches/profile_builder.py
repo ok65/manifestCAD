@@ -1,5 +1,6 @@
-"""Build closed profiles in local XY, then place them on the sketch plane."""
+"""Build faces and open edges in local XY, then place them on the sketch plane."""
 from itertools import combinations
+from math import dist
 from typing import Any
 
 from build123d import Edge, Face, Plane, Wire
@@ -42,7 +43,49 @@ def _curve(entity):
     raise ValueError(f"Unsupported sketch geometry: {kind}")
 
 
-def _loops(entities):
+def _split_edges(edges):
+    # Wire.combine can join a closed loop to its trailing line as one open
+    # wire. Peel loose ends first so it only sees unambiguous cycles.
+    incident = {}
+    endpoints = []
+
+    def vertex(point):
+        for existing in incident:
+            if dist(existing, point) <= TOLERANCE:
+                return existing
+        incident[point] = set()
+        return point
+
+    for index, edge in enumerate(edges):
+        start = vertex(tuple(edge.start_point()))
+        end = vertex(tuple(edge.end_point()))
+        if start == end:
+            raise ValueError("Sketch edge endpoints must be distinct")
+        endpoints.append((start, end))
+        incident[start].add(index)
+        incident[end].add(index)
+
+    leaves = [point for point, indices in incident.items() if len(indices) == 1]
+    loose = set()
+    while leaves:
+        point = leaves.pop()
+        if not incident[point]:
+            continue
+        index, = incident[point]
+        loose.add(index)
+        for endpoint in endpoints[index]:
+            incident[endpoint].remove(index)
+            if len(incident[endpoint]) == 1:
+                leaves.append(endpoint)
+
+    if any(len(indices) > 2 for indices in incident.values()):
+        raise ValueError("Sketch loops intersect or touch")
+    closed = [edge for i, edge in enumerate(edges) if i not in loose]
+    open_edges = [edge for i, edge in enumerate(edges) if i in loose]
+    return closed, open_edges
+
+
+def _boundaries(entities):
     edges = []
     loops = []
     ids = set()
@@ -69,17 +112,18 @@ def _loops(entities):
         except Exception as exc:
             raise ValueError(f"Sketch entity {entity.get('id', index)}: {exc}") from exc
 
-    if edges:
-        chains = Wire.combine(edges, tol=TOLERANCE)
-        if sum(len(chain.edges()) for chain in chains) != len(edges):
+    if not loops and not edges:
+        raise ValueError("Sketch requires non-construction geometry")
+    closed, open_edges = _split_edges(edges)
+    if closed:
+        chains = Wire.combine(closed, tol=TOLERANCE)
+        if sum(len(chain.edges()) for chain in chains) != len(closed):
             raise ValueError("Could not join all sketch edges")
         for chain in chains:
             if not chain.is_closed:
                 raise ValueError(f"Open sketch near {chain.position_at(0)} or {chain.position_at(1)}")
             loops.append(chain)
-    if not loops:
-        raise ValueError("Sketch requires a closed non-construction profile")
-    return loops
+    return loops, open_edges
 
 
 def _filled_faces(loops):
@@ -122,6 +166,6 @@ def build_profile(parameters: dict[str, Any], plane: Plane) -> SketchProfile:
         raise ValueError("Sketch geometry must be an array")
     if not geometry:
         return SketchProfile(plane, ())
-    loops = _loops(geometry)
+    loops, open_edges = _boundaries(geometry)
     faces = tuple(plane.from_local_coords(face) for face in _filled_faces(loops))
-    return SketchProfile(plane, faces)
+    return SketchProfile(plane, faces, tuple(plane.from_local_coords(edge) for edge in open_edges))

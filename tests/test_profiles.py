@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import math
 import unittest
 
@@ -8,6 +9,10 @@ from manifestcad.model_3d import Build123dGenerator, GeometryError
 
 def circle(entity_id, radius, centre=(0, 0)):
     return {"type": "circle", "id": entity_id, "centre": list(centre), "radius": radius}
+
+
+def line(start, end):
+    return {"type": "line", "start": list(start), "end": list(end)}
 
 
 @unittest.skipUnless(importlib.util.find_spec("build123d"), "optional build123d not installed")
@@ -23,8 +28,58 @@ class ProfileTests(unittest.TestCase):
             "constraints": constraints or [],
         })
 
+    def profile(self, sketch_id):
+        return self.generator.build(self.model.active_document()).profiles[sketch_id]
+
     def faces(self, sketch_id):
-        return self.generator.build(self.model.active_document()).profiles[sketch_id].faces
+        return self.profile(sketch_id).faces
+
+    def test_open_chain_reloads_on_xz_plane_then_closes(self):
+        chain = [line((1, 2), (5, 2)), line((5, 2), (5, 6))]
+        sketch = self.sketch(chain, plane={"type": "datum", "name": "XZ"})
+        document = json.loads(json.dumps(self.model.document))
+        self.model = ParametricModel(document=document, generator=self.generator)
+        profile = self.profile(sketch)
+        self.assertEqual(profile.faces, ())
+        first, second = profile.open_edges
+        self.assertEqual(tuple(first.start_point()), (1, 0, 2))
+        self.assertEqual(tuple(first.end_point()), (5, 0, 2))
+        self.assertEqual(tuple(second.end_point()), (5, 0, 6))
+        self.assertIsNone(self.model.output_model())
+        self.model.update_operation_parameters(sketch, {
+            "geometry": chain + [line((5, 6), (1, 6)), line((1, 6), (1, 2))],
+        })
+        closed = self.profile(sketch)
+        self.assertEqual(closed.open_edges, ())
+        self.assertAlmostEqual(closed.faces[0].area, 16)
+
+    def test_open_tail_preserves_completed_square(self):
+        sketch = self.sketch([
+            line((0, 0), (4, 0)), line((4, 0), (4, 4)),
+            line((4, 4), (0, 4)), line((0, 4), (0, 0)),
+            line((0, 0), (-1, 0)), line((-1, 0), (-1, 2)),
+        ])
+        profile = self.profile(sketch)
+        face, = profile.faces
+        self.assertAlmostEqual(face.area, 16)
+        self.assertEqual([edge.length for edge in profile.open_edges], [1, 2])
+
+    def test_extrusion_rejects_open_edges_even_alongside_valid_loop(self):
+        edge = line((1, 0), (3, 0))
+        for geometry in [[edge], [circle("disc", 1), edge]]:
+            with self.subTest(geometry=geometry):
+                sketch = self.sketch(geometry)
+                profile = self.profile(sketch)
+                self.assertEqual(len(profile.faces), len(geometry) - 1)
+                self.assertEqual(len(profile.open_edges), 1)
+                feature = self.model.add_operation("extrude", {
+                    "profile": sketch, "mode": "add", "depth": 1,
+                })
+                with self.assertRaisesRegex(GeometryError, "open edges") as error:
+                    self.model.output_model()
+                self.assertIn(sketch, str(error.exception))
+                self.model.remove_operation(feature)
+                self.model.remove_operation(sketch)
 
     def test_three_nested_circles_cut_ring_and_island(self):
         box = self.model.add_operation("box", {"dimensions": [12, 12, 5]})
@@ -84,11 +139,12 @@ class ProfileTests(unittest.TestCase):
         self.assertTrue(solid.is_valid)
         self.assertAlmostEqual(solid.volume, 12 * 8 * 5 - 5 * math.pi * (1 + 4))
 
-    def test_reject_ambiguous_or_incomplete_boundaries(self):
+    def test_reject_ambiguous_boundaries(self):
         cases = {
-            "open edge alongside valid loop": [
-                circle("disc", 1),
-                {"type": "line", "id": "open", "start": [2, 0], "end": [3, 0]},
+            "loop with a diagonal": [
+                line((0, 0), (4, 0)), line((4, 0), (4, 4)),
+                line((4, 4), (0, 4)), line((0, 4), (0, 0)),
+                line((0, 0), (4, 4)),
             ],
             "crossing loops": [circle("a", 2), circle("b", 2, (3, 0))],
             "touching loops": [circle("a", 2), circle("b", 2, (4, 0))],
