@@ -43,6 +43,17 @@ To open your own document, pass its JSON path, for example `python app.py "my pa
 | Wheel up / down | Zoom in / out around the pointer |
 | F | Fit the part to the window |
 | N | Look straight at the selected planar face, centred at the current zoom |
+| T | Hide or show the operation tree without moving the camera |
+
+The upper-left tree shows the document's full history. Click the part name or
+a chevron to fold a branch. Click an operation label to highlight its row.
+The wheel scrolls long histories over the tree. Selection in this mock-up is
+local to the tree and leaves geometry and timeline state alone.
+
+A sketch appears under the first extrusion that uses its `parameters.profile` ID.
+Disabled and rolled-back operations are dimmed and retain their sketch. Unused
+sketches keep their place in the timeline. The tree derives these links from
+the document each time it is populated.
 
 Picking follows the visible sharp outlines. A click along a cylinder seam selects
 the wall, and a click at the join on a circular rim selects the rim. Dragging

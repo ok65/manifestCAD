@@ -16,7 +16,8 @@ class TkViewport(tk.Frame):
         if sys.platform != "win32":
             raise RuntimeError("The first Tk viewport requires Windows")
 
-        super().__init__(parent, background="#eeecea", borderwidth=0, highlightthickness=0)
+        # OCCT paints the background. Tk erasing it on expose can blank the OpenGL view.
+        super().__init__(parent, background="", borderwidth=0, highlightthickness=0)
         self.context, self.view = create_view(self)
         self.camera = CameraController(self.view)
         self.camera.isometric()

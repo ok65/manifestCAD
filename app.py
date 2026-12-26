@@ -13,7 +13,11 @@ def create_window(path: Path = DEMO_PART):
     """Evaluate the initial document before opening a desktop window."""
     model = ParametricModel.load(path)
     result = Build123dGenerator().build(model.active_document())
-    window = MainWindow(result, model.metadata.get("name") or path.stem)
+    document = model.document
+    window = MainWindow(
+        result, document["metadata"].get("name") or path.stem,
+        operations=document["operations"], cursor=model.cursor,
+    )
     return window, window.viewport
 
 

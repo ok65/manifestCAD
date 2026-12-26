@@ -5,6 +5,48 @@ import unittest
 
 @unittest.skipUnless(sys.platform == "win32", "requires the Windows viewport")
 class ViewportTests(unittest.TestCase):
+    def test_operation_tree_overlay(self):
+        from app import create_window
+
+        root, frame = create_window()
+        self.addCleanup(root.destroy)
+        root.update()
+        tree = root.operation_tree
+
+        def labels():
+            return [tree.itemcget(item, "text") for item in tree.find_all()
+                    if tree.type(item) == "text"]
+
+        def camera():
+            return frame.view.Proj(), frame.view.At(), frame.view.Camera().Scale()
+
+        def click_row(index):
+            step = tree.winfo_height() // len(labels())
+            x, y = 3 * step // 2, index * step + step // 2
+            tree.event_generate("<ButtonPress-1>", x=x, y=y)
+            tree.event_generate("<ButtonRelease-1>", x=x, y=y)
+            root.update()
+
+        self.assertTrue(tree.winfo_ismapped())
+        self.assertEqual(frame.winfo_width(), root.winfo_width())
+        self.assertEqual(labels(), ["Drilled cube", "Base", "Cut hole", "Hole profile"])
+        before = camera()
+        click_row(2)
+        self.assertEqual(labels(), ["Drilled cube", "Base", "Cut hole"])
+        frame.focus_force()
+        root.update()
+        for visible in (False, True):
+            frame.event_generate("<KeyPress-t>")
+            root.update()
+            self.assertEqual(tree.winfo_ismapped(), visible)
+            self.assertEqual(camera(), before)
+            self.assertEqual(frame.winfo_width(), root.winfo_width())
+        self.assertEqual(labels(), ["Drilled cube", "Base", "Cut hole"])
+        click_row(2)
+        self.assertEqual(labels()[-1], "Hole profile")
+        self.assertEqual(frame.selection.selected, ())
+        self.assertEqual(camera(), before)
+
     def test_camera_controls(self):
         from app import create_window
 
