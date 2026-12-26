@@ -1,4 +1,4 @@
-"""A compact, read-only operation tree drawn over the native viewport."""
+"""A compact, JSON-backed operation tree drawn over the native viewport."""
 import tkinter as tk
 from tkinter import font
 
@@ -21,6 +21,7 @@ class OperationTree(tk.Canvas):
         # Give the tree first refusal over its rows, using Tk's normal event chain.
         viewport.bindtags((str(self), *viewport.bindtags()))
         self._pressed = False
+        self._edit_on_release = False
         self._label = font.Font(root=self, family="Segoe UI", size=10)
         self._heading = font.Font(root=self, family="Segoe UI", size=10, weight="bold")
         self._step = self._label.metrics("linespace") + 10
@@ -29,12 +30,18 @@ class OperationTree(tk.Canvas):
         self._selected = None
         self.set_operations(name, operations, cursor)
         self.bind("<ButtonPress-1>", self._click)
+        self.bind("<Double-ButtonPress-1>", lambda event: self._click(event, edit=True))
         self.bind("<B1-Motion>", self._drag)
         self.bind("<ButtonRelease-1>", self._release)
         self.bind("<Motion>", self._highlight)
         self.bind("<Leave>", self._leave)
         self.bind("<MouseWheel>", self._scroll)
         parent.bind("<Configure>", self._resize, add="+")
+
+    @property
+    def selected_id(self) -> str | None:
+        """Identify the selected JSON operation even after regrouping or renaming."""
+        return self._selected
 
     def set_operations(self, name, operations, cursor):
         """Derive display rows from the complete history, including later features."""
@@ -49,7 +56,8 @@ class OperationTree(tk.Canvas):
             if following[3] > row[3]
         }
         self._collapsed.intersection_update(self._branches)
-        self._selected = None
+        if not any(row[0] == self._selected for row in self._rows):
+            self._selected = None
         self._draw()
 
     def toggle(self, event=None):
@@ -134,17 +142,19 @@ class OperationTree(tk.Canvas):
         index = int(self.canvasy(y) // self._step)
         return index if 0 <= index < len(self._visible) else None
 
-    def _click(self, event):
+    def _click(self, event, *, edit=False):
         index = self._row_at(event)
         if index is None or event.state & 1:  # Shift-drag still pans.
             return
         self._pressed = True
+        self._edit_on_release = False
         op_id, _, _, depth, _ = self._visible[index]
         on_arrow = event.x_root - self.winfo_rootx() < (depth + 1) * self._step
         if op_id in self._branches and (depth == 0 or on_arrow):
             self._collapsed ^= {op_id}
         else:
             self._selected = op_id
+            self._edit_on_release = edit and op_id is not None
         self._draw()
         self._highlight(event)
         return "break"
@@ -156,6 +166,10 @@ class OperationTree(tk.Canvas):
     def _release(self, event):
         if self._pressed:
             self._pressed = False
+            if self._edit_on_release:
+                self._edit_on_release = False
+                # Open the editor after Tk releases the viewport's pointer grab.
+                self.event_generate("<<EditOperation>>", when="tail")
             return "break"
 
     def _leave(self, event):

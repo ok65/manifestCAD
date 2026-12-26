@@ -5,6 +5,66 @@ import unittest
 
 @unittest.skipUnless(sys.platform == "win32", "requires the Windows viewport")
 class ViewportTests(unittest.TestCase):
+    def test_bracket_tree_edit(self):
+        import json
+        import math
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from app import create_window
+        from manifestcad.ui.operations.operation_editor import OperationEditor
+
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "part.json"
+        example = Path(__file__).resolve().parents[1] / "examples" / "l_bracket.json"
+        path.write_bytes(example.read_bytes())
+        root, frame = create_window(path)
+        self.addCleanup(root.destroy)
+        root.update()
+        tree = root.operation_tree
+        scale = frame.view.Camera().Scale()
+        volume = root.session.result.solid.volume
+
+        def labels():
+            return [tree.itemcget(item, "text") for item in tree.find_all()
+                    if tree.type(item) == "text"]
+
+        step = tree.winfo_height() // len(labels())
+        x = tree.winfo_x() + 4 * step
+        y = tree.winfo_y() + labels().index("Upright pattern") * step + step // 2
+        for _ in range(2):
+            frame.event_generate("<ButtonPress-1>", x=x, y=y)
+            frame.event_generate("<ButtonRelease-1>", x=x, y=y)
+            root.update()
+        editor, = [w for w in root.winfo_children() if isinstance(w, OperationEditor)]
+        editor.name.set("M8 pattern")
+        params = json.loads(editor.parameters.get("1.0", "end-1c"))
+        for circle in params["geometry"]:
+            circle["radius"] = 4.5
+        editor.parameters.delete("1.0", "end")
+        editor.parameters.insert("1.0", json.dumps(params))
+        editor.save()
+        root.update()
+        self.assertFalse(editor.winfo_exists(), editor.error.get())
+        self.assertEqual(labels()[-2:], ["Upright holes", "M8 pattern"])
+        self.assertEqual(tree.selected_id, "upright_profile")
+        self.assertEqual(frame.view.Camera().Scale(), scale)
+        removed = 4 * math.pi * (4.5 ** 2 - 3.25 ** 2) * 6
+        self.assertAlmostEqual(root.session.result.solid.volume, volume - removed)
+        saved = json.loads(path.read_bytes())
+        self.assertEqual(saved["operations"][4]["parameters"], params)
+
+        saved["timeline"]["cursor"] = 4
+        path.write_text(json.dumps(saved), encoding="utf-8")
+        frame.focus_force()
+        root.update()
+        frame.event_generate("<F5>")
+        root.update()
+        self.assertEqual(root.session.model.cursor, 4)
+        self.assertEqual(len(labels()), 7)
+        self.assertAlmostEqual(root.session.result.solid.volume, volume + 4 * math.pi * 3.25 ** 2 * 6)
+
     def test_operation_tree_overlay(self):
         from app import create_window
 

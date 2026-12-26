@@ -2,22 +2,15 @@
 from argparse import ArgumentParser
 from pathlib import Path
 
-from manifestcad.model_3d import Build123dGenerator
-from manifestcad.parametric_model import ParametricModel
 from manifestcad.ui import MainWindow
+from manifestcad.ui.window.part_session import PartSession
 
 DEMO_PART = Path(__file__).resolve().parent / "examples" / "demo_part.json"
 
 
 def create_window(path: Path = DEMO_PART):
     """Evaluate the initial document before opening a desktop window."""
-    model = ParametricModel.load(path)
-    result = Build123dGenerator().build(model.active_document())
-    document = model.document
-    window = MainWindow(
-        result, document["metadata"].get("name") or path.stem,
-        operations=document["operations"], cursor=model.cursor,
-    )
+    window = MainWindow(PartSession(path))
     return window, window.viewport
 
 

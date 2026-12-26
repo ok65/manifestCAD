@@ -14,7 +14,8 @@ def encode(doc: dict[str, Any]) -> bytes:
     return (json.dumps(doc, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
 
 
-def decode(raw: bytes) -> dict[str, Any]:
+def parse_json(raw: str | bytes) -> Any:
+    """Read a document or a parameter object with the same duplicate-key policy."""
     def unique_keys(pairs):
         result = {}
         for key, value in pairs:
@@ -22,8 +23,13 @@ def decode(raw: bytes) -> dict[str, Any]:
                 raise DocumentError(f"Duplicate JSON key: {key}")
             result[key] = value
         return result
+
+    return json.loads(raw, object_pairs_hook=unique_keys)
+
+
+def decode(raw: bytes) -> dict[str, Any]:
     try:
-        return validate(json.loads(raw, object_pairs_hook=unique_keys))
+        return validate(parse_json(raw))
     except (ValueError, UnicodeError) as exc:
         raise DocumentError(f"Invalid document: {exc}") from exc
 

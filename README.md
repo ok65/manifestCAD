@@ -45,11 +45,17 @@ To open your own document, pass its JSON path, for example `python app.py "my pa
 | F | Fit the part to the window |
 | N | Look straight at the selected planar face, centred at the current zoom |
 | T | Hide or show the operation tree without moving the camera |
+| Double-click an operation label | Edit its name, enabled state and JSON parameters |
+| F5 | Reload the open file and rebuild the model |
 
 The upper-left tree floats over the model and shows the document's full history. Click the part name or
 a chevron to fold a branch. Click a label to mark it in bold.
-The wheel scrolls long histories over the tree. Selection in this mock-up is
-local to the tree and leaves geometry and timeline state alone.
+Scroll over the tree to browse long histories.
+
+Try `python app.py examples/l_bracket.json` for an L bracket with four mounting
+holes on each leg. Double-click **Upright pattern** to inspect its four circles.
+**Save & rebuild** (Ctrl+Enter) regenerates the active history and writes to the
+open JSON file. Use a copy to experiment. Escape cancels the edit.
 
 A sketch appears under the first extrusion that uses its `parameters.profile` ID.
 Disabled and rolled-back operations are dimmed and retain their sketch. Unused

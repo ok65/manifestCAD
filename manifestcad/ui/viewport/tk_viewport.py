@@ -46,7 +46,7 @@ class TkViewport(tk.Frame):
         """Read the current transient hover and selection from the viewport."""
         return read_selection(self.context, self._solid_id)
 
-    def display(self, result: BuildResult):
+    def display(self, result: BuildResult, *, fit: bool = True):
         from OCP.AIS import AIS_Shape
         from OCP.TopAbs import TopAbs_FACE
 
@@ -55,12 +55,17 @@ class TkViewport(tk.Frame):
         self.context.ClearSelected(False)
         self.context.RemoveAll(False)
         self.context.Display(self._orientation_cube, False)
+        fit = fit or self._solid_id is None
         self._solid_id = result.solid_id
         if result.solid is not None:
             shape = shaded_shape(result.solid)
             self.context.Display(shape, 1, AIS_Shape.SelectionMode_s(TopAbs_FACE), False)
             enable_picking(self.context, shape, result.solid)
-        self.fit()
+        if fit and result.solid is not None:
+            self.fit()
+        else:
+            self.view.ZFitAll()
+            self.view.Redraw()
         if had_selection:
             self.event_generate("<<SelectionChanged>>")
 
