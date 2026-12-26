@@ -6,7 +6,7 @@ from ..selection.selection_state import SelectionState
 
 
 def viewport_commands(frame, selection: SelectionState, tree, sketch_options, units: str):
-    """Use hover for the immediate target and retain committed picks for pair commands."""
+    """Target hover for direct actions and the current selection for measurements."""
     from OCP.V3d import V3d_Zpos
 
     hovered, selected = selection.hovered, selection.selected

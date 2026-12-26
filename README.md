@@ -36,7 +36,8 @@ To open your own document, pass its JSON path, for example `python app.py "my pa
 | Gesture | Action |
 | --- | --- |
 | Hover | Highlight a face, edge or corner in teal |
-| Left-click | Select the highlighted feature in blue |
+| Left-click | Replace the selection with the highlighted feature |
+| Ctrl + left-click | Add or remove a face, edge or vertex from the selection |
 | Click empty space | Clear the selection |
 | Left-drag | Orbit |
 | Hold right button and drag | Enter a category, then release over an outer command |
@@ -56,9 +57,16 @@ right for **View**, left for **Inspect**, down for **Select** and up for **Sketc
 or **Tree**. Only applicable directions appear. Releasing over an inner category
 or outside the wheel cancels. Near a window edge the wheel shifts inward.
 
-Try selecting the bracket foot and holding the right button on the upright.
-Drag left into **Inspect** and release on **Angle** to see the smaller angle
-between the planes. **Distance** measures the closest points on the two shapes.
+To measure the bracket, click the foot and Ctrl+click the upright. Hold the
+right button anywhere in the viewport, drag left through **Inspect** and
+release on **Angle** to see 90°. Ctrl+click the upright again to remove it.
+The same gesture now measures the foot's **Area**.
+
+Inspect uses the selection first and falls back to hover when nothing is selected.
+Two parallel faces give the shortest distance between their surfaces. Two
+nonparallel flat faces give the smaller angle between their planes. Other pairs
+give minimum distance. Select one or two items to measure.
+
 **View → Normal to** targets the hovered flat face. Over empty space, a single
 selection supplies the target. **Sketch** opens the existing JSON editor for
 sketch planes parallel to the target face. For ambiguous names or more than
@@ -89,7 +97,7 @@ check separately with `python -m unittest tests.viewport_smoke`.
 ### Using the selection
 
 Read `viewport.selection.hovered` for a preview. Use `viewport.selection.selected`
-for commands. It contains zero or one pick under the current click behaviour.
+for commands. It contains a tuple of all current picks.
 Each pick exposes `kind`, `solid_id` and `shape`. For example, a UI tool can react to
 a new selection without accessing the native viewer context.
 

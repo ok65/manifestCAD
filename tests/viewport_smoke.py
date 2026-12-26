@@ -5,6 +5,65 @@ import unittest
 
 @unittest.skipUnless(sys.platform == "win32", "requires the Windows viewport")
 class ViewportTests(unittest.TestCase):
+    def test_ctrl_click_measurements(self):
+        from pathlib import Path
+        from OCP.V3d import V3d_Zneg
+        from app import create_window
+
+        path = Path(__file__).resolve().parents[1] / "examples" / "l_bracket.json"
+        root, frame = create_window(path)
+        self.addCleanup(root.destroy)
+        root.update()
+        changes = []
+        frame.bind("<<SelectionChanged>>", lambda event: changes.append(frame.selection.selected))
+
+        def click(point, ctrl=False):
+            x, y = frame.view.Convert(*point) if len(point) == 3 else point
+            press = "<Control-ButtonPress-1>" if ctrl else "<ButtonPress-1>"
+            frame.event_generate(press, x=x, y=y)
+            # Ctrl can be released before the mouse button.
+            frame.event_generate("<ButtonRelease-1>", x=x, y=y)
+            root.update()
+
+        def measure(expected):
+            menu = frame.menu
+            frame.event_generate("<ButtonPress-3>", x=920, y=200)
+            root.update()
+            x = menu.winfo_x() + menu.winfo_width() // 2 - round(145 * menu._scale)
+            y = menu.winfo_y() + menu.winfo_height() // 2
+            frame.event_generate("<ButtonRelease-3>", x=x, y=y)
+            root.update()
+            self.assertEqual([menu.itemcget(i, "text") for i in menu.find_all()
+                              if menu.type(i) == "text"], [expected])
+
+        foot = (40., 20., 6.)
+        upright = (6., 20., 30.)
+        edge = (80., 20., 6.)
+        click(foot)
+        first, = frame.selection.selected
+        click(upright, ctrl=True)
+        self.assertEqual(len(frame.selection.selected), 2)
+        measure("Angle  90.00°")
+        click(edge, ctrl=True)
+        self.assertCountEqual([pick.kind for pick in frame.selection.selected], ["face", "face", "edge"])
+        click(edge, ctrl=True)
+        click(upright, ctrl=True)
+        self.assertEqual(frame.selection.selected, (first,))
+        click((5, 5), ctrl=True)
+        self.assertEqual(len(changes), 5)
+        self.assertEqual(frame.selection.selected, (first,))
+
+        frame.camera.snap_to(V3d_Zneg)
+        click((40., 20., 0.), ctrl=True)
+        self.assertEqual(len(frame.selection.selected), 2)
+        measure("Distance  6.00 mm")
+        click((40., 20., 0.))
+        self.assertEqual(len(frame.selection.selected), 1)
+        self.assertNotEqual(frame.selection.selected, (first,))
+        click((5, 5))
+        self.assertEqual(frame.selection.selected, ())
+        self.assertEqual(len(changes), 8)
+
     def test_radial_menu_on_bracket(self):
         from pathlib import Path
 
@@ -51,12 +110,14 @@ class ViewportTests(unittest.TestCase):
         self.assertFalse(menu.winfo_ismapped())
         self.assertEqual(frame.view.Proj(), orientation)
 
+        # A hover on the upright cannot turn a single committed pick into a pair.
         press(upright)
         move(-64, 0)
-        self.assertIn("Distance", labels())
-        self.assertIn("Angle", labels())
-        move(-128, 75, release=True)
-        self.assertEqual(labels(), ["Angle  90.00°"])
+        self.assertIn("Area", labels())
+        self.assertNotIn("Distance", labels())
+        self.assertNotIn("Angle", labels())
+        move(-145, 0, release=True)
+        self.assertEqual(labels(), [f"Area  {start.shape.area:.2f} mm²"])
         self.assertEqual(frame.selection.selected, (start,))
 
         press(upright)

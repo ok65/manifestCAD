@@ -11,6 +11,9 @@ from .native_window import create_view
 from .orientation_cube import create_orientation_cube
 
 
+CONTROL_MASK = 0x0004  # Tk event.state modifier bit
+
+
 class TkViewport(tk.Frame):
     """Display a generated body independently of its source document."""
 
@@ -112,7 +115,7 @@ class TkViewport(tk.Frame):
             self.menu.cancel()
         self.focus_set()
         self._pan_start = None
-        self._left_press = (event.x, event.y)
+        self._left_press = (event.x, event.y, bool(event.state & CONTROL_MASK))
         self.camera.start_orbit(event.x, event.y)
 
     def _drag_left(self, event):
@@ -121,7 +124,7 @@ class TkViewport(tk.Frame):
             self._pan(event)
             return
         if self._left_press is not None:
-            x, y = self._left_press
+            x, y, _ = self._left_press
             if max(abs(event.x - x), abs(event.y - y)) < 4:
                 return
             self._left_press = None
@@ -138,14 +141,18 @@ class TkViewport(tk.Frame):
                 self.context.ClearDetected(False)
                 self.camera.snap_to(owner.MainOrientation())
             else:
-                self.select_owner(owner)
+                self.select_owner(owner, toggle=self._left_press[2])
         self._left_press = None
         self._pan_start = None
 
-    def select_owner(self, owner):
-        """Select the native entity captured at press, even after the pointer has moved."""
+    def select_owner(self, owner, *, toggle=False):
+        """Keep native selection authoritative for both single and additive picks."""
+        if toggle and owner is None:
+            return
         before = self.selection.selected
-        if owner is None:
+        if toggle:
+            self.context.AddOrRemoveSelected(owner, False)
+        elif owner is None:
             self.context.ClearSelected(False)
         else:
             self.context.SetSelected(owner, False)

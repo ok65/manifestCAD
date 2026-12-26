@@ -11,7 +11,7 @@ def pick(shape):
 
 @unittest.skipUnless(importlib.util.find_spec("build123d"), "optional build123d not installed")
 class MeasurementTests(unittest.TestCase):
-    def test_single_selection_and_hover_priority(self):
+    def test_selection_takes_priority_over_hover(self):
         from build123d import Edge, Face
 
         face = pick(Face.make_rect(3, 4))
@@ -19,10 +19,9 @@ class MeasurementTests(unittest.TestCase):
         self.assertEqual(inspect_options(None, ()), {})
         self.assertEqual(inspect_options(None, (face,)), {"Area": "Area  12.00 mm²"})
         self.assertEqual(inspect_options(face, (), units="in"), {"Area": "Area  12.00 in²"})
-        self.assertEqual(list(inspect_options(edge, (face,)).items()), [
-            ("Length", "Length  5.00 mm"),
-            ("Distance", "Distance  2.00 mm"),
-        ])
+        self.assertEqual(inspect_options(edge, (face,)), {"Area": "Area  12.00 mm²"})
+        self.assertEqual(inspect_options(face, (edge,)), {"Length": "Length  5.00 mm"})
+        self.assertEqual(inspect_options(None, (face, edge)), {"Distance": "Distance  2.00 mm"})
 
     def test_radii_and_curved_faces(self):
         from build123d import Edge, GeomType, Solid
@@ -34,9 +33,17 @@ class MeasurementTests(unittest.TestCase):
         cylinder = Solid.make_cylinder(3, 4)
         side = pick(cylinder.faces().filter_by(GeomType.CYLINDER)[0])
         cap = pick(cylinder.faces().filter_by(GeomType.PLANE)[0])
-        self.assertEqual(inspect_options(side, (cap,)), {
-            "Area": "Area  75.40 mm²", "Radius": "Radius  3.00 mm",
-            "Distance": "Distance  0.00 mm",
+        self.assertEqual(inspect_options(None, (side,)), {"Area": "Area  75.40 mm²"})
+        self.assertEqual(inspect_options(None, (side, cap)), {"Distance": "Distance  0.00 mm"})
+
+    def test_parallel_planes_use_minimum_surface_distance(self):
+        from build123d import Axis, Face
+
+        face = Face.make_rect(3, 4)
+        # The faces are 4 apart vertically with a 3-unit gap between their projections.
+        opposite = face.rotate(Axis.X, 180).translate((6, 0, 4))
+        self.assertEqual(inspect_options(None, (pick(face), pick(opposite))), {
+            "Distance": "Distance  5.00 mm",
         })
 
     def test_two_selected_planes_use_smaller_angle(self):
@@ -44,8 +51,8 @@ class MeasurementTests(unittest.TestCase):
 
         face = Face.make_rect(3, 4)
         tilted = face.rotate(Axis.X, 120)
-        self.assertEqual(inspect_options(None, (pick(face), pick(tilted))), {
-            "Distance": "Distance  0.00 mm", "Angle": "Angle  60.00°",
+        self.assertEqual(inspect_options(pick(Face.make_rect(1, 1)), (pick(face), pick(tilted))), {
+            "Angle": "Angle  60.00°",
         })
 
     def test_vertices_and_ambiguous_selection(self):
@@ -53,8 +60,9 @@ class MeasurementTests(unittest.TestCase):
 
         origin = Vertex(0, 0, 0)
         other = pick(Vertex(3, 4, 0))
-        self.assertEqual(inspect_options(pick(origin), (pick(origin),)), {})
+        self.assertEqual(inspect_options(other, (pick(origin),)), {})
+        self.assertEqual(inspect_options(None, (pick(origin), pick(origin))), {})
         self.assertEqual(inspect_options(pick(origin), (pick(origin), other)), {
             "Distance": "Distance  5.00 mm",
         })
-        self.assertEqual(inspect_options(pick(origin), (other, pick(Vertex(1, 0, 0)))), {})
+        self.assertEqual(inspect_options(other, (pick(origin), other, pick(Vertex(1, 0, 0)))), {})
