@@ -21,7 +21,7 @@ installed. The viewer builds the drilled cube from `examples/demo_part.json`.
 | Gesture | Camera action |
 | --- | --- |
 | Left-drag | Orbit |
-| Middle-drag | Pan |
+| Shift + left-drag or middle-drag | Pan |
 | Wheel up / down | Zoom in / out around the pointer |
 | F | Fit the part to the window |
 

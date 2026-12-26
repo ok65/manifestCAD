@@ -45,7 +45,9 @@ class TkViewport(tk.Frame):
         self.bind("<Configure>", self._resize)
         self.bind("<Expose>", lambda event: self.view.Redraw())
         self.bind("<ButtonPress-1>", self._start_orbit)
-        self.bind("<B1-Motion>", lambda event: self.view.Rotation(event.x, event.y))
+        self.bind("<Shift-ButtonPress-1>", self._start_pan)
+        self.bind("<B1-Motion>", self._drag_left)
+        self.bind("<ButtonRelease-1>", self._end_pan)
         self.bind("<ButtonPress-2>", self._start_pan)
         self.bind("<B2-Motion>", self._pan)
         self.bind("<ButtonRelease-2>", self._end_pan)
@@ -78,7 +80,15 @@ class TkViewport(tk.Frame):
 
     def _start_orbit(self, event):
         self.focus_set()
+        self._pan_start = None
         self.view.StartRotation(event.x, event.y)
+
+    def _drag_left(self, event):
+        # Keep the press-time gesture even if Shift changes during the drag.
+        if self._pan_start is None:
+            self.view.Rotation(event.x, event.y)
+        else:
+            self._pan(event)
 
     def _start_pan(self, event):
         self.focus_set()
