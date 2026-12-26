@@ -18,12 +18,19 @@ the extra, all core tests still run; integration tests skip.
 Run `python -m examples.viewer` from the project root with the geometry extra
 installed. The viewer builds the drilled cube from `examples/demo_part.json`.
 
-| Gesture | Camera action |
+| Gesture | Action |
 | --- | --- |
+| Hover | Highlight a face, edge or corner in teal |
+| Left-click | Select the highlighted feature in blue |
+| Click empty space | Clear the selection |
 | Left-drag | Orbit |
 | Shift + left-drag or middle-drag | Pan |
 | Wheel up / down | Zoom in / out around the pointer |
 | F | Fit the part to the window |
+
+Picking follows the visible sharp outlines. A click along a cylinder seam selects
+the wall, and a click at the join on a circular rim selects the rim. Dragging
+preserves the selection.
 
 The Windows prototype embeds an OCCT view in a Tkinter frame using the frame's
 native window handle. It needs Tk and a desktop with OpenGL. Run the desktop
@@ -159,4 +166,4 @@ solid, so a first additive extrusion of disconnected discs fails.
 
 This headless backend supports fixed depths and the original box and sketch plane
 references described above. Arbitrary face references, parameter expressions,
-interactive drawing and selection are later work.
+interactive drawing and persistent face references are later work.

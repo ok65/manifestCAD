@@ -46,3 +46,51 @@ class ViewportTests(unittest.TestCase):
         root.geometry("620x460")
         root.update()
         self.assertEqual(view.Window().Size(), (frame.winfo_width(), frame.winfo_height()))
+
+    def test_hover_and_pick_drilled_cube(self):
+        from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
+        from examples.viewer import create_window
+
+        root, frame = create_window()
+        self.addCleanup(root.destroy)
+        root.update()
+        view, context = frame.view, frame.context
+
+        def click(x, y):
+            frame.event_generate("<ButtonPress-1>", x=x, y=y)
+            frame.event_generate("<ButtonRelease-1>", x=x, y=y)
+
+        def pick(point, kind):
+            x, y = view.Convert(*point)
+            frame.event_generate("<Motion>", x=x, y=y)
+            self.assertTrue(context.HasDetected(), point)
+            hovered = context.DetectedOwner().Shape()
+            self.assertEqual(hovered.ShapeType(), kind, point)
+            click(x, y)
+            self.assertEqual(context.NbSelected(), 1)
+            context.InitSelected()
+            self.assertTrue(context.SelectedShape().IsSame(hovered), point)
+            return hovered
+
+        # Look into the hole from each end so its seam and both endpoints are exposed.
+        view.SetProj(-0.78, 0.35, 0.52)
+        view.FitAll(0.15)
+        pick((2, 2, 10), TopAbs_FACE)
+        pick((0, 5, 10), TopAbs_EDGE)
+        pick((0, 0, 10), TopAbs_VERTEX)
+        pick((7, 5, 9), TopAbs_FACE)
+        pick((7, 5, 10), TopAbs_EDGE)
+        view.SetProj(-0.78, 0.35, -0.52)
+        view.FitAll(0.15)
+        rim = pick((7, 5, 0), TopAbs_EDGE)
+
+        frame.event_generate("<ButtonPress-1>", x=400, y=300)
+        frame.event_generate("<B1-Motion>", x=470, y=340)
+        frame.event_generate("<ButtonRelease-1>", x=470, y=340)
+        context.InitSelected()
+        self.assertEqual(context.NbSelected(), 1)
+        self.assertTrue(context.SelectedShape().IsSame(rim))
+        frame.event_generate("<Motion>", x=5, y=5)
+        self.assertFalse(context.HasDetected())
+        click(5, 5)
+        self.assertEqual(context.NbSelected(), 0)

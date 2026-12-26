@@ -5,6 +5,64 @@ import tkinter as tk
 from .geometry import BuildResult
 
 
+def _enable_picking(context, shape, solid):
+    """Register the actual subshapes, omitting smooth joins and seam-only points."""
+    from collections import Counter
+    from build123d import Compound
+    from OCP.AIS import AIS_Shape
+    from OCP.BRep import BRep_Tool
+    from OCP.GeomAbs import GeomAbs_C0
+    from OCP.SelectMgr import SelectMgr_Selection, SelectMgr_TBU_Add, SelectMgr_TOU_None
+    from OCP.StdPrs import StdPrs_ToolTriangulatedShape
+    from OCP.StdSelect import StdSelect_BRepSelectionTool
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_VERTEX
+
+    seams = {
+        edge for face in solid.faces() for edge in face.edges()
+        if BRep_Tool.IsClosed_s(edge.wrapped, face.wrapped)
+    }
+    edges = [
+        edge for edge in solid.edges()
+        if edge not in seams and BRep_Tool.MaxContinuity_s(edge.wrapped) == GeomAbs_C0
+    ]
+    # A closed rim has a start vertex at the seam, but no physical corner there.
+    incidence = Counter(vertex for edge in edges for vertex in edge.vertices())
+    corners = [vertex for vertex, count in incidence.items() if count > 1]
+    drawer = shape.Attributes()
+    deflection = StdPrs_ToolTriangulatedShape.GetDeflection_s(solid.wrapped, drawer)
+    for kind, parts in ((TopAbs_EDGE, edges), (TopAbs_VERTEX, corners)):
+        if not parts:
+            continue
+        mode = AIS_Shape.SelectionMode_s(kind)
+        selection = SelectMgr_Selection(mode)
+        StdSelect_BRepSelectionTool.Load_s(
+            selection, shape, Compound(parts).wrapped, kind, deflection, drawer.DeviationAngle()
+        )
+        shape.AddSelection(selection, mode)
+        # Index our filtered entities directly. A full rebuild would restore the seams.
+        selection.UpdateStatus(SelectMgr_TOU_None)
+        selection.UpdateBVHStatus(SelectMgr_TBU_Add)
+        context.Activate(shape, mode)
+
+
+def _highlight_styles(context):
+    from OCP.Aspect import Aspect_TOM_O_POINT
+    from OCP.Prs3d import (
+        Prs3d_PointAspect, Prs3d_TypeOfHighlight_LocalDynamic, Prs3d_TypeOfHighlight_LocalSelected,
+    )
+    from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
+
+    for kind, rgb in (
+        (Prs3d_TypeOfHighlight_LocalDynamic, (0.0, 0.68, 0.53)),
+        (Prs3d_TypeOfHighlight_LocalSelected, (0.04, 0.3, 0.95)),
+    ):
+        style = context.HighlightStyle(kind)
+        color = Quantity_Color(*rgb, Quantity_TOC_RGB)
+        style.SetColor(color)
+        style.SetDisplayMode(1)
+        style.SetPointAspect(Prs3d_PointAspect(Aspect_TOM_O_POINT, color, 4.0))
+
+
 def _native_window(frame: tk.Frame):
     import ctypes
     from OCP.WNT import WNT_Window
@@ -36,18 +94,23 @@ class TkViewport(tk.Frame):
         viewer.SetLightOn(V3d_AmbientLight())
         viewer.SetLightOn(V3d_DirectionalLight(gp_Dir(0.4, -0.6, -1), theIsHeadlight=True))
         self.context = AIS_InteractiveContext(viewer)
+        _highlight_styles(self.context)
+        self.context.SetPixelTolerance(5)
         self.view = viewer.CreateView()
         self.view.SetWindow(_native_window(self))
         self.view.ChangeRenderingParams().NbMsaaSamples = 4
         self.view.SetBackgroundColor(Quantity_TOC_RGB, 0.86, 0.84, 0.82)
         self.view.SetProj(V3d_XposYnegZpos)
         self._pan_start = None
+        self._left_press = None
         self.bind("<Configure>", self._resize)
         self.bind("<Expose>", lambda event: self.view.Redraw())
-        self.bind("<ButtonPress-1>", self._start_orbit)
+        self.bind("<Motion>", self._hover)
+        self.bind("<Leave>", lambda event: self.context.ClearDetected(True))
+        self.bind("<ButtonPress-1>", self._start_left)
         self.bind("<Shift-ButtonPress-1>", self._start_pan)
         self.bind("<B1-Motion>", self._drag_left)
-        self.bind("<ButtonRelease-1>", self._end_pan)
+        self.bind("<ButtonRelease-1>", self._release_left)
         self.bind("<ButtonPress-2>", self._start_pan)
         self.bind("<B2-Motion>", self._pan)
         self.bind("<ButtonRelease-2>", self._end_pan)
@@ -60,7 +123,10 @@ class TkViewport(tk.Frame):
         from OCP.GeomAbs import GeomAbs_C0
         from OCP.Prs3d import Prs3d_LineAspect
         from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
+        from OCP.TopAbs import TopAbs_FACE
 
+        self.context.ClearDetected(False)
+        self.context.ClearSelected(False)
         self.context.RemoveAll(False)
         if result.solid is not None:
             shape = AIS_Shape(result.solid.wrapped)
@@ -70,7 +136,8 @@ class TkViewport(tk.Frame):
             shape.Attributes().SetFaceBoundaryDraw(True)
             # Outline sharp joins and leave smooth boundaries such as cylinder seams unmarked.
             shape.Attributes().SetFaceBoundaryUpperContinuity(GeomAbs_C0)
-            self.context.Display(shape, 1, 0, False)
+            self.context.Display(shape, 1, AIS_Shape.SelectionMode_s(TopAbs_FACE), False)
+            _enable_picking(self.context, shape, result.solid)
         self.fit()
 
     def fit(self):
@@ -81,20 +148,40 @@ class TkViewport(tk.Frame):
         if event.width > 1 and event.height > 1:
             self.view.MustBeResized()
 
-    def _start_orbit(self, event):
+    def _hover(self, event):
+        self.context.MoveTo(event.x, event.y, self.view, True)
+
+    def _start_left(self, event):
         self.focus_set()
         self._pan_start = None
+        self._left_press = (event.x, event.y)
         self.view.StartRotation(event.x, event.y)
 
     def _drag_left(self, event):
         # Keep the press-time gesture even if Shift changes during the drag.
-        if self._pan_start is None:
-            self.view.Rotation(event.x, event.y)
-        else:
+        if self._pan_start is not None:
             self._pan(event)
+            return
+        if self._left_press is not None:
+            x, y = self._left_press
+            if max(abs(event.x - x), abs(event.y - y)) < 4:
+                return
+            self._left_press = None
+            self.context.ClearDetected(True)
+        self.view.Rotation(event.x, event.y)
+
+    def _release_left(self, event):
+        if self._left_press is not None:
+            self.context.MoveTo(event.x, event.y, self.view, False)
+            self.context.SelectDetected()
+            self.view.Redraw()
+        self._left_press = None
+        self._pan_start = None
 
     def _start_pan(self, event):
         self.focus_set()
+        self._left_press = None
+        self.context.ClearDetected(True)
         self._pan_start = (event.x, event.y)
 
     def _pan(self, event):
