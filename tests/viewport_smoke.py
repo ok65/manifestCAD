@@ -448,6 +448,8 @@ class ViewportTests(unittest.TestCase):
 
     def test_orientation_cube_snaps_all_sides_without_selecting_the_widget(self):
         from app import create_window
+        from OCP.Graphic3d import Graphic3d_ZLayerId_Top
+        from OCP.Prs3d import Prs3d_TypeOfHighlight_LocalDynamic
         from manifestcad.ui.viewport.orientation_cube import CORNER_OFFSET
 
         root, frame = create_window()
@@ -459,6 +461,9 @@ class ViewportTests(unittest.TestCase):
         self.assertGreater(frame._orientation_cube.BoxTransparency(), 0)
         self.assertLess(frame._orientation_cube.BoxTransparency(), 1)
         self.assertEqual(frame._benchy.ZLayer(), frame._orientation_cube.ZLayer())
+        hover = frame.context.HighlightStyle(Prs3d_TypeOfHighlight_LocalDynamic)
+        self.assertEqual(hover.ZLayer(), Graphic3d_ZLayerId_Top)
+        self.assertNotEqual(hover.ZLayer(), frame._orientation_cube.ZLayer())
 
         def click(x, y):
             frame.event_generate("<ButtonPress-1>", x=x, y=y)

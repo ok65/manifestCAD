@@ -3,10 +3,15 @@
 
 def highlight_styles(context):
     from OCP.Aspect import Aspect_TOM_O_POINT
+    from OCP.Graphic3d import Graphic3d_ZLayerId_Top
     from OCP.Prs3d import (
         Prs3d_PointAspect, Prs3d_TypeOfHighlight_LocalDynamic, Prs3d_TypeOfHighlight_LocalSelected,
     )
     from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
+
+    # OCCT puts local hover in the cube's Topmost layer by default. Draw it
+    # over the part, before the cube and Benchy get their own depth buffer.
+    context.HighlightStyle(Prs3d_TypeOfHighlight_LocalDynamic).SetZLayer(Graphic3d_ZLayerId_Top)
 
     for kind, rgb in (
         (Prs3d_TypeOfHighlight_LocalDynamic, (0.0, 0.68, 0.53)),
