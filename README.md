@@ -20,12 +20,18 @@ the extra, all core tests still run; integration tests skip.
 - `manifestcad.ui` hosts the viewport and turns input into commands.
 
 See the [package responsibilities and selection flow](PROJECT_PLAN.md#architecture).
-The original flat modules re-export the public classes for existing callers.
+Use these packages for imports. The former flat modules have been removed.
+For example, import `Build123dGenerator` from `manifestcad.model_3d` and `TkViewport`
+from `manifestcad.ui`. The existing public imports from `manifestcad` still work.
 
-## Windows viewport demo
+## Launch ManifestCAD on Windows
 
-Run `python -m examples.viewer` from the project root with the geometry extra
-installed. The viewer builds the drilled cube from `examples/demo_part.json`.
+After setup, run the following from the repository root.
+
+    python app.py
+
+The default document is `examples/demo_part.json`, resolved relative to `app.py`.
+To open your own document, pass its JSON path, for example `python app.py "my part.json"`.
 
 | Gesture | Action |
 | --- | --- |

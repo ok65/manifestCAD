@@ -1,27 +1,7 @@
-"""Run the drilled-cube viewport on Windows with python -m examples.viewer."""
-from pathlib import Path
-import tkinter as tk
-
-from manifestcad.parametric_model import ParametricModel
-from manifestcad.model_3d import Build123dGenerator
-from manifestcad.ui import TkViewport
-
-
-def create_window():
-    model = ParametricModel.load(Path(__file__).with_name("demo_part.json"))
-    result = Build123dGenerator().build(model.active_document())
-
-    root = tk.Tk()
-    root.title("ManifestCAD — Drilled cube")
-    root.geometry("960x720")
-    viewport = TkViewport(root)
-    viewport.pack(fill=tk.BOTH, expand=True)
-    root.update_idletasks()
-    viewport.display(result)
-    viewport.focus_set()
-    return root, viewport
+"""Launch the same default part as the project entry point."""
+from app import create_window
 
 
 if __name__ == "__main__":
-    window, viewport = create_window()
+    window, _ = create_window()
     window.mainloop()

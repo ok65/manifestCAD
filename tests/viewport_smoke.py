@@ -6,7 +6,7 @@ import unittest
 @unittest.skipUnless(sys.platform == "win32", "requires the Windows viewport")
 class ViewportTests(unittest.TestCase):
     def test_camera_controls(self):
-        from examples.viewer import create_window
+        from app import create_window
 
         root, frame = create_window()
         self.addCleanup(root.destroy)
@@ -49,7 +49,7 @@ class ViewportTests(unittest.TestCase):
 
     def test_hover_and_pick_drilled_cube(self):
         from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
-        from examples.viewer import create_window
+        from app import create_window
 
         root, frame = create_window()
         self.addCleanup(root.destroy)
@@ -103,7 +103,7 @@ class ViewportTests(unittest.TestCase):
         self.assertEqual(context.NbSelected(), 0)
 
     def test_normal_to_selected_face_and_clear_on_rebuild(self):
-        from examples.viewer import create_window
+        from app import create_window
         from manifestcad.model_3d import BuildResult
         from manifestcad.ui import SelectionState
 
