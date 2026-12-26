@@ -34,6 +34,8 @@ class OperationTree(tk.Canvas):
         self.bind("<B1-Motion>", self._drag)
         self.bind("<ButtonRelease-1>", self._release)
         self.bind("<Motion>", self._highlight)
+        # Avoid picking geometry behind an operation label.
+        self.bind("<ButtonPress-3>", lambda e: "break" if self._row_at(e) is not None else None)
         self.bind("<Leave>", self._leave)
         self.bind("<MouseWheel>", self._scroll)
         parent.bind("<Configure>", self._resize, add="+")

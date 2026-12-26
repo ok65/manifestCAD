@@ -1,0 +1,41 @@
+"""Resolve the available viewport commands at press time."""
+from functools import partial
+
+from ...model_3d.selection.measurements import inspect_options
+from ..selection.selection_state import SelectionState
+
+
+def viewport_commands(frame, selection: SelectionState, tree, sketch_options, units: str):
+    """Use hover for the immediate target and retain committed picks for pair commands."""
+    from OCP.V3d import V3d_Zpos
+
+    hovered, selected = selection.hovered, selection.selected
+    target = hovered or (selected[0] if len(selected) == 1 else None)
+    groups = {}
+    if target and target.kind == "face" and target.shape.is_planar:
+        view = {"Normal to": partial(frame.camera.normal_to, target.shape)}
+        sketches = sketch_options(target.shape)
+        if sketches:
+            groups["Sketch"] = sketches
+    else:
+        view = {"Top": partial(frame.camera.snap_to, V3d_Zpos)}
+    groups["View"] = {**view, "Fit": frame.fit, "Isometric": frame.camera.isometric}
+
+    if "Sketch" not in groups:
+        label = "Hide tree" if tree.winfo_manager() else "Show tree"
+        groups["Tree"] = {label: tree.toggle}
+
+    pick = {}
+    if hovered is not None:
+        pick["Pick"] = partial(frame.select_owner, frame.context.DetectedOwner())
+    if selected:
+        pick["Clear"] = partial(frame.select_owner, None)
+    if pick:
+        groups["Select"] = pick
+
+    options = inspect_options(hovered, selected, units)
+    if options:
+        # Left-hand sectors are drawn bottom to top.
+        groups["Inspect"] = {name: partial(frame.menu.message, value)
+                             for name, value in reversed(options.items())}
+    return groups

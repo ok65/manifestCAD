@@ -1,0 +1,60 @@
+import importlib.util
+import unittest
+
+from manifestcad.model_3d import GeometryPick
+from manifestcad.model_3d.selection.measurements import inspect_options
+
+
+def pick(shape):
+    return GeometryPick.from_native("body", shape.wrapped)
+
+
+@unittest.skipUnless(importlib.util.find_spec("build123d"), "optional build123d not installed")
+class MeasurementTests(unittest.TestCase):
+    def test_single_selection_and_hover_priority(self):
+        from build123d import Edge, Face
+
+        face = pick(Face.make_rect(3, 4))
+        edge = pick(Edge.make_line((0, 0, 2), (3, 4, 2)))
+        self.assertEqual(inspect_options(None, ()), {})
+        self.assertEqual(inspect_options(None, (face,)), {"Area": "Area  12.00 mm²"})
+        self.assertEqual(inspect_options(face, (), units="in"), {"Area": "Area  12.00 in²"})
+        self.assertEqual(list(inspect_options(edge, (face,)).items()), [
+            ("Length", "Length  5.00 mm"),
+            ("Distance", "Distance  2.00 mm"),
+        ])
+
+    def test_radii_and_curved_faces(self):
+        from build123d import Edge, GeomType, Solid
+
+        arc = pick(Edge.make_circle(5, end_angle=180))
+        self.assertEqual(inspect_options(arc, ()), {
+            "Length": "Length  15.71 mm", "Radius": "Radius  5.00 mm",
+        })
+        cylinder = Solid.make_cylinder(3, 4)
+        side = pick(cylinder.faces().filter_by(GeomType.CYLINDER)[0])
+        cap = pick(cylinder.faces().filter_by(GeomType.PLANE)[0])
+        self.assertEqual(inspect_options(side, (cap,)), {
+            "Area": "Area  75.40 mm²", "Radius": "Radius  3.00 mm",
+            "Distance": "Distance  0.00 mm",
+        })
+
+    def test_two_selected_planes_use_smaller_angle(self):
+        from build123d import Axis, Face
+
+        face = Face.make_rect(3, 4)
+        tilted = face.rotate(Axis.X, 120)
+        self.assertEqual(inspect_options(None, (pick(face), pick(tilted))), {
+            "Distance": "Distance  0.00 mm", "Angle": "Angle  60.00°",
+        })
+
+    def test_vertices_and_ambiguous_selection(self):
+        from build123d import Vertex
+
+        origin = Vertex(0, 0, 0)
+        other = pick(Vertex(3, 4, 0))
+        self.assertEqual(inspect_options(pick(origin), (pick(origin),)), {})
+        self.assertEqual(inspect_options(pick(origin), (pick(origin), other)), {
+            "Distance": "Distance  5.00 mm",
+        })
+        self.assertEqual(inspect_options(pick(origin), (other, pick(Vertex(1, 0, 0)))), {})

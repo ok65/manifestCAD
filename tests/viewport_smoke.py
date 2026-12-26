@@ -5,6 +5,96 @@ import unittest
 
 @unittest.skipUnless(sys.platform == "win32", "requires the Windows viewport")
 class ViewportTests(unittest.TestCase):
+    def test_radial_menu_on_bracket(self):
+        from pathlib import Path
+
+        from app import create_window
+        from manifestcad.ui.operations.operation_editor import OperationEditor
+
+        root, frame = create_window(Path(__file__).resolve().parents[1] / "examples" / "l_bracket.json")
+        self.addCleanup(root.destroy)
+        frame.focus_force()
+        root.update()
+        menu = frame.menu
+
+        def press(point):
+            frame.event_generate("<ButtonPress-3>", x=point[0], y=point[1])
+            root.update()
+            self.assertTrue(menu.winfo_ismapped())
+
+        def move(dx, dy, release=False):
+            x = menu.winfo_x() + menu.winfo_width() // 2 + round(dx * menu._scale)
+            y = menu.winfo_y() + menu.winfo_height() // 2 + round(dy * menu._scale)
+            gesture = "<ButtonRelease-3>" if release else "<B3-Motion>"
+            frame.event_generate(gesture, x=x, y=y)
+            root.update()
+
+        def labels():
+            return [menu.itemcget(i, "text") for i in menu.find_all() if menu.type(i) == "text"]
+
+        foot = frame.view.Convert(40., 20., 6.)
+        upright = frame.view.Convert(6., 20., 30.)
+        orientation = frame.view.Proj()
+        press(foot)
+        self.assertCountEqual(labels(), ["Sketch", "Select", "Inspect", "View"])
+        start = frame.selection.hovered
+        move(70, 0)
+        self.assertIn("Normal to", labels())
+        move(130, -75)
+        self.assertEqual(frame.view.Proj(), orientation)
+        move(0, 0)
+        self.assertNotIn("Normal to", labels())
+        move(0, 70)
+        self.assertIn("Pick", labels())
+        move(0, 145, release=True)
+        self.assertEqual(frame.selection.selected, (start,))
+        self.assertFalse(menu.winfo_ismapped())
+        self.assertEqual(frame.view.Proj(), orientation)
+
+        press(upright)
+        move(-64, 0)
+        self.assertIn("Distance", labels())
+        self.assertIn("Angle", labels())
+        move(-128, 75, release=True)
+        self.assertEqual(labels(), ["Angle  90.00°"])
+        self.assertEqual(frame.selection.selected, (start,))
+
+        press(upright)
+        move(0, -145, release=True)
+        editor, = [w for w in root.winfo_children() if isinstance(w, OperationEditor)]
+        self.assertEqual(editor.name.get(), root.session.model.operations[4]["name"])
+        editor.destroy()
+        root.update()
+
+        # Release directly after a fast drag, with no intervening motion events.
+        press(upright)
+        move(130, -75, release=True)
+        self.assertAlmostEqual(frame.view.Proj()[0], 1)
+        self.assertEqual(frame.selection.selected, (start,))
+        self.assertIsNone(frame.selection.hovered)
+
+        # Empty space falls back to the selected foot. Escape disarms a pending release.
+        press((6, 6))
+        move(130, -75)
+        frame.event_generate("<Escape>")
+        root.update()
+        self.assertFalse(menu.winfo_ismapped())
+        move(130, -75, release=True)
+        self.assertAlmostEqual(frame.view.Proj()[0], 1)
+        press((6, 6))
+        move(130, -75, release=True)
+        self.assertAlmostEqual(frame.view.Proj()[2], 1)
+        press((6, 6))
+        move(0, 145, release=True)
+        self.assertEqual(frame.selection.selected, ())
+
+        press((6, 6))
+        self.assertCountEqual(labels(), ["Tree", "View"])
+        frame.event_generate("<ButtonRelease-3>", x=6, y=6)
+        root.update()
+        self.assertFalse(menu.winfo_ismapped())
+        self.assertTrue(root.operation_tree.winfo_ismapped())
+
     def test_bracket_tree_edit(self):
         import json
         import math

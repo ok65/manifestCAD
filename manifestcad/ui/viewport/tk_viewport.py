@@ -3,6 +3,7 @@ import sys
 import tkinter as tk
 
 from ...model_3d import BuildResult, CameraController
+from ..radial.radial_menu import RadialMenu
 from ..selection.picking import enable_picking, read_selection
 from ..selection.selection_state import SelectionState
 from .appearance import shaded_shape
@@ -13,7 +14,7 @@ from .orientation_cube import create_orientation_cube
 class TkViewport(tk.Frame):
     """Display a generated body independently of its source document."""
 
-    def __init__(self, parent):
+    def __init__(self, parent, *, menu_commands=None):
         if sys.platform != "win32":
             raise RuntimeError("The first Tk viewport requires Windows")
 
@@ -26,10 +27,12 @@ class TkViewport(tk.Frame):
         self._solid_id = None
         self._pan_start = None
         self._left_press = None
+        self.menu = RadialMenu(self, menu_commands) if menu_commands else None
+        self.bind("<ButtonPress-3>", self._open_menu)
         self.bind("<Configure>", self._resize)
         self.bind("<Expose>", lambda event: self.view.Redraw())
         self.bind("<Motion>", self._hover)
-        self.bind("<Leave>", lambda event: self.context.ClearDetected(True))
+        self.bind("<Leave>", self._leave)
         self.bind("<ButtonPress-1>", self._start_left)
         self.bind("<Shift-ButtonPress-1>", self._start_pan)
         self.bind("<B1-Motion>", self._drag_left)
@@ -50,6 +53,8 @@ class TkViewport(tk.Frame):
         from OCP.AIS import AIS_Shape
         from OCP.TopAbs import TopAbs_FACE
 
+        if self.menu:
+            self.menu.cancel()
         had_selection = self.context.NbSelected() > 0
         self.context.ClearDetected(False)
         self.context.ClearSelected(False)
@@ -86,10 +91,25 @@ class TkViewport(tk.Frame):
         if event.width > 1 and event.height > 1:
             self.view.MustBeResized()
 
+    def _open_menu(self, event):
+        if self.menu is None or self._left_press is not None or self._pan_start is not None:
+            return
+        self.focus_set()
+        self._hover(event)
+        self.menu.open(event.x, event.y, self.selection)
+
+    def _leave(self, event):
+        if self.menu is None or not self.menu.active:
+            self.context.ClearDetected(True)
+
     def _hover(self, event):
+        if self.menu and self.menu.active:
+            return
         self.context.MoveTo(event.x, event.y, self.view, True)
 
     def _start_left(self, event):
+        if self.menu:
+            self.menu.cancel()
         self.focus_set()
         self._pan_start = None
         self._left_press = (event.x, event.y)
@@ -118,15 +138,24 @@ class TkViewport(tk.Frame):
                 self.context.ClearDetected(False)
                 self.camera.snap_to(owner.MainOrientation())
             else:
-                before = self.selection.selected
-                self.context.SelectDetected()
-                self.view.Redraw()
-                if before != self.selection.selected:
-                    self.event_generate("<<SelectionChanged>>")
+                self.select_owner(owner)
         self._left_press = None
         self._pan_start = None
 
+    def select_owner(self, owner):
+        """Select the native entity captured at press, even after the pointer has moved."""
+        before = self.selection.selected
+        if owner is None:
+            self.context.ClearSelected(False)
+        else:
+            self.context.SetSelected(owner, False)
+        self.view.Redraw()
+        if before != self.selection.selected:
+            self.event_generate("<<SelectionChanged>>")
+
     def _start_pan(self, event):
+        if self.menu:
+            self.menu.cancel()
         self.focus_set()
         self._left_press = None
         self.context.ClearDetected(True)
@@ -143,10 +172,14 @@ class TkViewport(tk.Frame):
         self._pan_start = None
 
     def _zoom(self, event):
+        if self.menu and self.menu.active:
+            return
         # Tk on Windows sends 120 units per wheel notch.
         self.camera.zoom_at(event.x, event.y, event.delta / 120)
 
     def destroy(self):
+        if self.menu:
+            self.menu.cancel()
         # Release the OpenGL view while Tk still owns a valid HWND.
         self.context.RemoveAll(False)
         self.view.Remove()

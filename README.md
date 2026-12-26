@@ -39,6 +39,9 @@ To open your own document, pass its JSON path, for example `python app.py "my pa
 | Left-click | Select the highlighted feature in blue |
 | Click empty space | Clear the selection |
 | Left-drag | Orbit |
+| Hold right button and drag | Enter a category, then release over an outer command |
+| Drag back to the centre | Change category, or release in the centre to cancel |
+| Escape | Cancel the open radial menu |
 | Shift + left-drag or middle-drag | Pan |
 | Wheel up / down | Zoom in / out around the pointer |
 | Left-click a face of the lower-left cube | Snap to that view, keeping the zoom, camera target and part selection |
@@ -47,6 +50,19 @@ To open your own document, pass its JSON path, for example `python app.py "my pa
 | T | Hide or show the operation tree without moving the camera |
 | Double-click an operation label | Edit its name, enabled state and JSON parameters |
 | F5 | Reload the open file and rebuild the model |
+
+The radial menu remembers the geometry under the pointer when you press. Drag
+right for **View**, left for **Inspect**, down for **Select** and up for **Sketch**
+or **Tree**. Only applicable directions appear. Releasing over an inner category
+or outside the wheel cancels. Near a window edge the wheel shifts inward.
+
+Try selecting the bracket foot and holding the right button on the upright.
+Drag left into **Inspect** and release on **Angle** to see the smaller angle
+between the planes. **Distance** measures the closest points on the two shapes.
+**View → Normal to** targets the hovered flat face. Over empty space, a single
+selection supplies the target. **Sketch** opens the existing JSON editor for
+sketch planes parallel to the target face. For ambiguous names or more than
+three matches, use the tree.
 
 The upper-left tree floats over the model and shows the document's full history. Click the part name or
 a chevron to fold a branch. Click a label to mark it in bold.
