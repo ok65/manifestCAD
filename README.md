@@ -13,6 +13,22 @@ Python 3.10+; core uses only the standard library. Run from the extracted projec
 The geometry extra pins build123d 0.10.0, tested with Python 3.12 in the cloud. Without
 the extra, all core tests still run; integration tests skip.
 
+## Windows viewport demo
+
+Run `python -m examples.viewer` from the project root with the geometry extra
+installed. The viewer builds the drilled cube from `examples/demo_part.json`.
+
+| Gesture | Camera action |
+| --- | --- |
+| Left-drag | Orbit |
+| Middle-drag | Pan |
+| Wheel up / down | Zoom in / out around the pointer |
+| F | Fit the part to the window |
+
+The Windows prototype embeds an OCCT view in a Tkinter frame using the frame's
+native window handle. It needs Tk and a desktop with OpenGL. Run the desktop
+check separately with `python -m unittest tests.viewport_smoke`.
+
 ## Example
 
     from manifestcad import ParametricModel
@@ -143,4 +159,4 @@ solid, so a first additive extrusion of disconnected discs fails.
 
 This headless backend supports fixed depths and the original box and sketch plane
 references described above. Arbitrary face references, parameter expressions,
-interactive drawing and the viewport are later work.
+interactive drawing and selection are later work.
