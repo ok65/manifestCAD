@@ -42,7 +42,7 @@ To open your own document, pass its JSON path, for example `python app.py "my pa
 | Left-drag | Orbit |
 | Hold right button and drag | Enter a category, then release over an outer command |
 | Drag back to the centre | Change category, or release in the centre to cancel |
-| Escape | Cancel the open radial menu |
+| Escape | Close the open wheel or clear pinned measurements in the viewport |
 | Shift + left-drag or middle-drag | Pan |
 | Wheel up / down | Zoom in / out around the pointer |
 | Left-click a face of the lower-left cube | Rotate to that view, keeping the zoom, camera target and part selection |
@@ -55,19 +55,29 @@ To open your own document, pass its JSON path, for example `python app.py "my pa
 | F5 | Reload the open file and rebuild the model |
 
 The radial menu remembers the geometry under the pointer when you press. Drag
-right for **View**, left for **Inspect**, down for **Select** and up for **Sketch**
+right for **View**, left for **Measure**, down for **Select** and up for **Sketch**
 or **Tree**. Only applicable directions appear. Releasing over an inner category
 or outside the wheel cancels. Near a window edge the wheel shifts inward.
 
 To measure the bracket, click the foot and Ctrl+click the upright. Hold the
-right button anywhere in the viewport, drag left through **Inspect** and
+right button anywhere in the viewport, drag left through **Measure** and
 release on **Angle** to see 90°. Ctrl+click the upright again to remove it.
 The same gesture now measures the foot's **Area**.
 
-Inspect uses the selection first and falls back to hover when nothing is selected.
+Measure uses the selection first and falls back to hover when nothing is selected.
 Two parallel faces give the shortest distance between their surfaces. Two
 nonparallel flat faces give the smaller angle between their planes. Other pairs
 give minimum distance. Select one or two items to measure.
+
+Dimensions stay attached to the model during orbit, pan and zoom. Distance arrows
+join the closest points. Angles use an arc between the planes. Area outlines the
+measured face. **Measure → Clear** or **Esc** removes all dimensions and keeps
+your selection. A rebuild clears dimensions because the underlying geometry changes.
+
+The translucent view cube contains a simplified [3DBenchy](https://www.3dbenchy.com/)
+by Daniel Norée and Creative Tools. The boat follows the world axes and passes
+clicks through to the cube. It is a display aid and stays out of exports.
+See the [asset notes](manifestcad/ui/viewport/assets/3DBenchy.txt) for the source and licence.
 
 **View → Normal to** targets the hovered flat face. Over empty space, a single
 selection supplies the target. The camera keeps world Z upright and uses +Y

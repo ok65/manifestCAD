@@ -28,6 +28,8 @@ class ViewportTests(unittest.TestCase):
         root, frame = create_window(path)
         self.addCleanup(root.destroy)
         root.update()
+        frame.focus_force()
+        root.update()
         changes = []
         frame.bind("<<SelectionChanged>>", lambda event: changes.append(frame.selection.selected))
 
@@ -39,16 +41,18 @@ class ViewportTests(unittest.TestCase):
             frame.event_generate("<ButtonRelease-1>", x=x, y=y)
             root.update()
 
-        def measure(expected):
+        def measure(expected, dy=0):
             menu = frame.menu
             frame.event_generate("<ButtonPress-3>", x=920, y=200)
             root.update()
             x = menu.winfo_x() + menu.winfo_width() // 2 - round(145 * menu._scale)
-            y = menu.winfo_y() + menu.winfo_height() // 2
+            y = menu.winfo_y() + menu.winfo_height() // 2 + round(dy * menu._scale)
             frame.event_generate("<ButtonRelease-3>", x=x, y=y)
             root.update()
-            self.assertEqual([menu.itemcget(i, "text") for i in menu.find_all()
-                              if menu.type(i) == "text"], [expected])
+            self.assertFalse(menu.winfo_ismapped())
+            if expected is not None:
+                label = frame.measurements._items[-1]
+                self.assertEqual(label.Text().ToExtString().strip(), expected)
 
         foot = (40., 20., 6.)
         upright = (6., 20., 30.)
@@ -58,6 +62,8 @@ class ViewportTests(unittest.TestCase):
         click(upright, ctrl=True)
         self.assertEqual(len(frame.selection.selected), 2)
         measure("Angle  90.00°")
+        annotation = tuple(frame.measurements._items)
+        self.assertEqual(len(annotation), 3)
         click(edge, ctrl=True)
         self.assertCountEqual([pick.kind for pick in frame.selection.selected], ["face", "face", "edge"])
         click(edge, ctrl=True)
@@ -71,13 +77,44 @@ class ViewportTests(unittest.TestCase):
         self.wait_for_camera(root, frame)
         click((40., 20., 0.), ctrl=True)
         self.assertEqual(len(frame.selection.selected), 2)
+        self.assertTrue(all(frame.context.IsDisplayed(item) for item in annotation))
+        frame.event_generate("<Escape>")
+        root.update()
+        self.assertFalse(frame.measurements.active)
+        self.assertTrue(all(not frame.context.IsDisplayed(item) for item in annotation))
+        self.assertEqual(len(frame.selection.selected), 2)
         measure("Distance  6.00 mm")
+        pinned = tuple(frame.measurements._items)
+        label_point = pinned[-1].Position().Coord()
+        before = frame.view.Convert(*label_point)
+        frame.camera.isometric()
+        self.wait_for_camera(root, frame)
+        self.assertNotEqual(frame.view.Convert(*label_point), before)
+        frame.camera.pan(35, -20)
+        frame.camera.zoom_at(450, 280, 1)
+        self.wait_for_camera(root, frame)
+        self.assertEqual(pinned[-1].Position().Coord(), label_point)
+        self.assertTrue(all(frame.context.IsDisplayed(item) for item in pinned))
+        measure(None, dy=60)  # Measure → Clear retains both selected faces.
+        self.assertFalse(frame.measurements.active)
+        self.assertEqual(len(frame.selection.selected), 2)
+        frame.camera.snap_to(V3d_Zneg)
+        self.wait_for_camera(root, frame)
         click((40., 20., 0.))
         self.assertEqual(len(frame.selection.selected), 1)
         self.assertNotEqual(frame.selection.selected, (first,))
         click((5, 5))
         self.assertEqual(frame.selection.selected, ())
         self.assertEqual(len(changes), 8)
+        # Annotation controls remain available without any selection or hover.
+        self.assertFalse(frame.measurements.active)
+        click((40., 20., 0.))
+        face, = frame.selection.selected
+        measure(f"Area  {face.shape.area:.2f} mm²")
+        click((5, 5))
+        self.assertTrue(frame.measurements.active)
+        measure(None)
+        self.assertFalse(frame.measurements.active)
 
     def test_radial_menu_on_bracket(self):
         from pathlib import Path
@@ -109,7 +146,7 @@ class ViewportTests(unittest.TestCase):
         upright = frame.view.Convert(6., 20., 30.)
         orientation = frame.view.Proj()
         press(foot)
-        self.assertCountEqual(labels(), ["Sketch", "Select", "Inspect", "View"])
+        self.assertCountEqual(labels(), ["Sketch", "Select", "Measure", "View"])
         start = frame.selection.hovered
         move(70, 0)
         self.assertIn("Normal to", labels())
@@ -131,7 +168,12 @@ class ViewportTests(unittest.TestCase):
         self.assertNotIn("Distance", labels())
         self.assertNotIn("Angle", labels())
         move(-145, 0, release=True)
-        self.assertEqual(labels(), [f"Area  {start.shape.area:.2f} mm²"])
+        self.assertFalse(menu.winfo_ismapped())
+        label = frame.measurements._items[-1]
+        self.assertEqual(label.Text().ToExtString().strip(), f"Area  {start.shape.area:.2f} mm²")
+        frame.event_generate("<Escape>")
+        root.update()
+        self.assertFalse(frame.measurements.active)
         self.assertEqual(frame.selection.selected, (start,))
 
         press(upright)
@@ -412,6 +454,11 @@ class ViewportTests(unittest.TestCase):
         self.addCleanup(root.destroy)
         root.update()
         view = frame.view
+        self.assertTrue(frame.context.IsDisplayed(frame._benchy))
+        self.assertTrue(frame._benchy.IsInfinite())
+        self.assertGreater(frame._orientation_cube.BoxTransparency(), 0)
+        self.assertLess(frame._orientation_cube.BoxTransparency(), 1)
+        self.assertEqual(frame._benchy.ZLayer(), frame._orientation_cube.ZLayer())
 
         def click(x, y):
             frame.event_generate("<ButtonPress-1>", x=x, y=y)

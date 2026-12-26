@@ -35,8 +35,11 @@ def viewport_commands(frame, selection: SelectionState, tree, create_sketch, uni
         groups["Select"] = pick
 
     options = inspect_options(hovered, selected, units)
-    if options:
-        # Left-hand sectors are drawn bottom to top.
-        groups["Inspect"] = {name: partial(frame.menu.message, value)
-                             for name, value in reversed(options.items())}
+    if options or frame.measurements.active:
+        # The left fan runs bottom to top. Keep the main measurement straight left.
+        commands = {"Clear": frame.measurements.clear} if frame.measurements.active else {}
+        picks = selected or (hovered,)
+        for name, value in reversed(options.items()):
+            commands[name] = partial(frame.measurements.show, name, value, picks)
+        groups["Measure"] = commands
     return groups

@@ -8,7 +8,7 @@ from ..window.transparent_overlay import make_transparent
 from .icons import draw_icon
 
 # Clockwise angles in screen coordinates. Keep these directions stable across contexts.
-DIRECTIONS = {"Sketch": -90, "Tree": -90, "View": 0, "Shapes": 0, "Select": 90, "Inspect": 180}
+DIRECTIONS = {"Sketch": -90, "Tree": -90, "View": 0, "Shapes": 0, "Select": 90, "Measure": 180}
 CENTRE, INNER, OUTER = 27, 102, 190
 
 
@@ -38,13 +38,11 @@ class RadialMenu(tk.Canvas):
         self._viewport = viewport
         self._commands = commands
         self._groups = {}
-        self._timer = None
         self._active = (None, None)
         self._font = font.Font(root=self, family="Segoe UI", size=-13, weight="bold")
         self._scale = 1
         viewport.bind("<B3-Motion>", self._drag)
         viewport.bind("<ButtonRelease-3>", self._release)
-        viewport.bind("<Escape>", self.cancel)
         viewport.bind("<FocusOut>", self.cancel, add="+")
         viewport.bind("<Unmap>", self.cancel, add="+")
 
@@ -98,24 +96,12 @@ class RadialMenu(tk.Canvas):
         return "break"
 
     def cancel(self, event=None):
-        if self._timer is not None:
-            self.after_cancel(self._timer)
-            self._timer = None
         if self.active:
             self._viewport.context.ClearDetected(True)
         self.place_forget()
         self.delete("all")
         self._groups = {}
         self._active = (None, None)
-
-    def message(self, text):
-        """Briefly display the result on the same transparent surface."""
-        self.create_text(12, 8, anchor="nw", text=text, font=self._font, fill="white")
-        width, height = self.bbox("all")[2:]
-        background = self.create_rectangle(0, 0, width+12, height+8, fill="#142f40", outline="")
-        self.tag_lower(background)
-        self.place(relx=0.5, rely=0.92, anchor="center", width=width+12, height=height+8)
-        self._timer = self.after(4000, self.cancel)
 
     def _draw(self):
         self.delete("all")

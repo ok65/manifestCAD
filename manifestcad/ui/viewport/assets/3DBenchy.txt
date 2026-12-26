@@ -1,0 +1,14 @@
+#3DBenchy by Daniel Norée (Creative Tools)
+https://www.3dbenchy.com/
+
+Public domain under CC0 1.0 Universal
+https://www.3dbenchy.com/license/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Source mesh
+https://github.com/CreativeTools/3DBenchy/blob/master/Single-part/3DBenchy.stl
+SHA-256 6ab57f1c3f8e86bc3cbd302c6fa6270acf06277c6335454e922419c25d42e97e
+
+This viewport icon uses a simplified mesh for display only. VTK quadric
+decimation with volume preservation reduced 225,154 triangles to 2,400.
+The original orientation is Z up with the bow pointing along positive X.

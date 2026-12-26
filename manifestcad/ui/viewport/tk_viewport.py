@@ -8,7 +8,8 @@ from ..selection.picking import enable_picking, read_selection
 from ..selection.selection_state import SelectionState
 from .appearance import shaded_shape
 from .native_window import create_view
-from .orientation_cube import create_orientation_cube
+from .measurement_overlay import MeasurementOverlay
+from .orientation_cube import create_benchy, create_orientation_cube
 
 
 CONTROL_MASK = 0x0004  # Tk event.state modifier bit
@@ -27,10 +28,13 @@ class TkViewport(tk.Frame):
         self.camera = CameraController(self.view, timer=self, on_frame=self._camera_frame)
         self.camera.isometric(animate=False)
         self._orientation_cube = create_orientation_cube()
+        self._benchy = create_benchy(self._orientation_cube)
+        self.measurements = MeasurementOverlay(self.context, self.view)
         self._solid_id = None
         self._pan_start = None
         self._left_press = None
         self.menu = RadialMenu(self, menu_commands) if menu_commands else None
+        self.bind("<Escape>", self._escape)
         self.bind("<ButtonPress-3>", self._open_menu)
         self.bind("<Configure>", self._resize)
         self.bind("<Expose>", lambda event: self.view.Redraw())
@@ -61,11 +65,13 @@ class TkViewport(tk.Frame):
 
         if self.menu:
             self.menu.cancel()
+        self.measurements.clear(redraw=False)
         had_selection = self.context.NbSelected() > 0
         self.context.ClearDetected(False)
         self.context.ClearSelected(False)
         self.context.RemoveAll(False)
         self.context.Display(self._orientation_cube, False)
+        self.context.Display(self._benchy, 0, -1, False)
         fit = fit or self._solid_id is None
         self._solid_id = result.solid_id
         if result.solid is not None:
@@ -112,6 +118,12 @@ class TkViewport(tk.Frame):
     def _resize(self, event):
         if event.width > 1 and event.height > 1:
             self.view.MustBeResized()
+
+    def _escape(self, event):
+        if self.menu and self.menu.active:
+            self.menu.cancel()
+        elif self.measurements.active:
+            self.measurements.clear()
 
     def _open_menu(self, event):
         if self.menu is None or self._left_press is not None or self._pan_start is not None:
@@ -212,6 +224,8 @@ class TkViewport(tk.Frame):
             self.menu.cancel()
         self.camera.stop()
         # Release the OpenGL view while Tk still owns a valid HWND.
+        self.measurements.clear(redraw=False)
+        self.measurements = self._benchy = None
         self.context.RemoveAll(False)
         self.view.Remove()
         # Tk widgets can outlive their windows in reference cycles. Drop the

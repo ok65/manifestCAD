@@ -44,7 +44,7 @@ def draw_icon(canvas, label, x, y, colour, scale):
         draw_operation_icon(canvas, x, y, 22 * scale, "box", colour)
         if label == "Top":
             line(-3, -5, 0, -6, 3, -5, 0, -4, -3, -5)
-    elif label == "Inspect":
+    elif label == "Measure":
         line(-9, -9, -9, 5, -6, 8, -6, -3, 9, -3, 9, -6, -6, -6, -6, -9, -9, -9)
         line(2, -9, 5, -9, 5, 5, 2, 8, 2, -9)
     elif label == "Select":

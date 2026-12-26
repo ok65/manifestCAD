@@ -12,5 +12,8 @@ dependencies = []
 [tool.setuptools.packages.find]
 include = ["manifestcad*"]
 
+[tool.setuptools.package-data]
+"manifestcad.ui.viewport" = ["assets/3DBenchy.stl", "assets/3DBenchy.txt"]
+
 [project.optional-dependencies]
 geometry = ["build123d==0.10.0"]
