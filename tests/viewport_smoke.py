@@ -52,6 +52,54 @@ class ViewportTests(unittest.TestCase):
         self.assertEqual(frame.selection.selected, ())
         self.assertEqual(camera(), before)
 
+    def test_orientation_cube_snaps_all_sides_without_selecting_the_widget(self):
+        from app import create_window
+        from manifestcad.ui.viewport.orientation_cube import CORNER_OFFSET
+
+        root, frame = create_window()
+        self.addCleanup(root.destroy)
+        root.update()
+        view = frame.view
+
+        def click(x, y):
+            frame.event_generate("<ButtonPress-1>", x=x, y=y)
+            frame.event_generate("<ButtonRelease-1>", x=x, y=y)
+            root.update()
+
+        click(*view.Convert(2., 2., 10.))
+        selected = frame.selection.selected
+        self.assertEqual(len(selected), 1)
+        frame.camera.pan(20, 15)
+        frame.camera.zoom_at(423, 253, 1)
+
+        # From opposite diagonal views the same three screen locations expose
+        # opposite world faces. Resize halfway through to check corner anchoring.
+        for sign in (1, -1):
+            if sign < 0:
+                root.geometry("640x480")
+                root.update()
+            for dx, dy, axis in (
+                (0, -26, (0, 0, 1)),       # top / bot
+                (-26, 12, (0, -1, 0)),     # front / back
+                (26, 12, (1, 0, 0)),       # right / left
+            ):
+                with self.subTest(sign=sign, axis=axis):
+                    view.SetProj(sign, -sign, sign)
+                    view.SetUp(0, 0, 1)
+                    view.Redraw()
+                    target, scale = view.At(), view.Camera().Scale()
+                    x = CORNER_OFFSET + dx
+                    y = frame.winfo_height() - CORNER_OFFSET + sign * dy
+                    frame.event_generate("<Motion>", x=x, y=y)
+                    self.assertIsNone(frame.selection.hovered)
+                    click(x, y)
+                    self.assertEqual(view.Proj(), tuple(sign * value for value in axis))
+                    self.assertEqual(view.Up(), (0, sign, 0) if axis[2] else (0, 0, 1))
+                    for a, b in zip(view.At(), target):
+                        self.assertAlmostEqual(a, b)
+                    self.assertAlmostEqual(view.Camera().Scale(), scale)
+                    self.assertEqual(frame.selection.selected, selected)
+
     def test_camera_controls(self):
         from app import create_window
 

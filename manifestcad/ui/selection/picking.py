@@ -33,9 +33,13 @@ def enable_picking(context, shape, solid):
 
 def read_selection(context, solid_id: str | None) -> SelectionState:
     """Read AIS on demand so there is only one owner of the live selection."""
+    from OCP.StdSelect import StdSelect_BRepOwner
+
+    # Navigation widgets also have AIS owners, but they have no model subshape.
     hovered = None
-    if context.HasDetected():
-        hovered = GeometryPick.from_native(solid_id, context.DetectedOwner().Shape())
+    owner = context.DetectedOwner()
+    if isinstance(owner, StdSelect_BRepOwner) and owner.HasShape():
+        hovered = GeometryPick.from_native(solid_id, owner.Shape())
 
     selected = []
     context.InitSelected()

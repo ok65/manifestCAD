@@ -7,6 +7,7 @@ from ..selection.picking import enable_picking, read_selection
 from ..selection.selection_state import SelectionState
 from .appearance import shaded_shape
 from .native_window import create_view
+from .orientation_cube import create_orientation_cube
 
 
 class TkViewport(tk.Frame):
@@ -21,6 +22,7 @@ class TkViewport(tk.Frame):
         self.context, self.view = create_view(self)
         self.camera = CameraController(self.view)
         self.camera.isometric()
+        self._orientation_cube = create_orientation_cube()
         self._solid_id = None
         self._pan_start = None
         self._left_press = None
@@ -52,6 +54,7 @@ class TkViewport(tk.Frame):
         self.context.ClearDetected(False)
         self.context.ClearSelected(False)
         self.context.RemoveAll(False)
+        self.context.Display(self._orientation_cube, False)
         self._solid_id = result.solid_id
         if result.solid is not None:
             shape = shaded_shape(result.solid)
@@ -101,13 +104,20 @@ class TkViewport(tk.Frame):
         self.camera.orbit(event.x, event.y)
 
     def _release_left(self, event):
+        from OCP.AIS import AIS_ViewCubeOwner
+
         if self._left_press is not None:
             self.context.MoveTo(event.x, event.y, self.view, False)
-            before = self.selection.selected
-            self.context.SelectDetected()
-            self.view.Redraw()
-            if before != self.selection.selected:
-                self.event_generate("<<SelectionChanged>>")
+            owner = self.context.DetectedOwner()
+            if isinstance(owner, AIS_ViewCubeOwner):
+                self.context.ClearDetected(False)
+                self.camera.snap_to(owner.MainOrientation())
+            else:
+                before = self.selection.selected
+                self.context.SelectDetected()
+                self.view.Redraw()
+                if before != self.selection.selected:
+                    self.event_generate("<<SelectionChanged>>")
         self._left_press = None
         self._pan_start = None
 
@@ -133,5 +143,9 @@ class TkViewport(tk.Frame):
 
     def destroy(self):
         # Release the OpenGL view while Tk still owns a valid HWND.
+        self.context.RemoveAll(False)
         self.view.Remove()
+        # Tk widgets can outlive their windows in reference cycles. Drop the
+        # native handles now so repeated windows do not retain GPU buffers.
+        self._orientation_cube = self.camera = self.context = self.view = None
         super().destroy()

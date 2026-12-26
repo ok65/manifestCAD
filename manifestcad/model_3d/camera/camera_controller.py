@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from build123d import Face
-    from OCP.V3d import V3d_View
+    from OCP.V3d import V3d_TypeOfOrientation, V3d_View
 
 
 class CameraController:
@@ -18,6 +18,22 @@ class CameraController:
         from OCP.V3d import V3d_XposYnegZpos
 
         self.view.SetProj(V3d_XposYnegZpos)
+
+    def snap_to(self, side: V3d_TypeOfOrientation) -> None:
+        """Turn about the current target, keeping the zoom and a predictable roll."""
+        from OCP.V3d import V3d
+        from OCP.gp import gp_Dir
+
+        normal = V3d.GetProjAxis_s(side)
+        camera = self.view.Camera()
+        camera.SetDirection(normal.Reversed())
+        # Keep Z upright in elevations. Flip screen up when looking from underneath.
+        if normal.Z():
+            camera.SetUp(gp_Dir(0, 1 if normal.Z() > 0 else -1, 0))
+        else:
+            camera.SetUp(gp_Dir(0, 0, 1))
+        self.view.ZFitAll()
+        self.view.Redraw()
 
     def fit(self) -> None:
         self.view.FitAll(0.15, False)

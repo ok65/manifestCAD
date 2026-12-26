@@ -41,6 +41,7 @@ To open your own document, pass its JSON path, for example `python app.py "my pa
 | Left-drag | Orbit |
 | Shift + left-drag or middle-drag | Pan |
 | Wheel up / down | Zoom in / out around the pointer |
+| Left-click a face of the lower-left cube | Snap to that view, keeping the zoom, camera target and part selection |
 | F | Fit the part to the window |
 | N | Look straight at the selected planar face, centred at the current zoom |
 | T | Hide or show the operation tree without moving the camera |
