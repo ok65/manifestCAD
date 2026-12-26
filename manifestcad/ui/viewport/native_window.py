@@ -22,7 +22,7 @@ def create_view(frame: tk.Frame):
     from OCP.Aspect import Aspect_DisplayConnection
     from OCP.OpenGl import OpenGl_GraphicDriver
     from OCP.Quantity import Quantity_TOC_RGB
-    from OCP.V3d import V3d_AmbientLight, V3d_DirectionalLight, V3d_Viewer, V3d_XposYnegZpos
+    from OCP.V3d import V3d_AmbientLight, V3d_DirectionalLight, V3d_Viewer
     from OCP.gp import gp_Dir
 
     viewer = V3d_Viewer(OpenGl_GraphicDriver(Aspect_DisplayConnection()))
@@ -36,5 +36,4 @@ def create_view(frame: tk.Frame):
     view.SetWindow(_native_window(frame))
     view.ChangeRenderingParams().NbMsaaSamples = 4
     view.SetBackgroundColor(Quantity_TOC_RGB, 0.86, 0.84, 0.82)
-    view.SetProj(V3d_XposYnegZpos)
     return context, view

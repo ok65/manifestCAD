@@ -2,8 +2,9 @@
 import sys
 import tkinter as tk
 
-from ...model_3d import BuildResult
-from ..selection.picking import enable_picking
+from ...model_3d import BuildResult, CameraController
+from ..selection.picking import enable_picking, read_selection
+from ..selection.selection_state import SelectionState
 from .appearance import shaded_shape
 from .native_window import create_view
 
@@ -17,6 +18,9 @@ class TkViewport(tk.Frame):
 
         super().__init__(parent, background="#eeecea", borderwidth=0, highlightthickness=0)
         self.context, self.view = create_view(self)
+        self.camera = CameraController(self.view)
+        self.camera.isometric()
+        self._solid_id = None
         self._pan_start = None
         self._left_press = None
         self.bind("<Configure>", self._resize)
@@ -32,23 +36,42 @@ class TkViewport(tk.Frame):
         self.bind("<ButtonRelease-2>", self._end_pan)
         self.bind("<MouseWheel>", self._zoom)
         self.bind("<Key-f>", lambda event: self.fit())
+        self.bind("<Key-n>", lambda event: self.normal_to_selection())
+
+    @property
+    def selection(self) -> SelectionState:
+        """Read the current transient hover and selection from the viewport."""
+        return read_selection(self.context, self._solid_id)
 
     def display(self, result: BuildResult):
         from OCP.AIS import AIS_Shape
         from OCP.TopAbs import TopAbs_FACE
 
+        had_selection = self.context.NbSelected() > 0
         self.context.ClearDetected(False)
         self.context.ClearSelected(False)
         self.context.RemoveAll(False)
+        self._solid_id = result.solid_id
         if result.solid is not None:
             shape = shaded_shape(result.solid)
             self.context.Display(shape, 1, AIS_Shape.SelectionMode_s(TopAbs_FACE), False)
             enable_picking(self.context, shape, result.solid)
         self.fit()
+        if had_selection:
+            self.event_generate("<<SelectionChanged>>")
 
     def fit(self):
-        self.view.FitAll(0.15, False)
-        self.view.Redraw()
+        self.camera.fit()
+
+    def normal_to_selection(self) -> bool:
+        """Align to the one selected flat face, ignoring the current hover."""
+        selected = self.selection.selected
+        if len(selected) != 1 or selected[0].kind != "face":
+            return False
+        if not self.camera.normal_to(selected[0].shape):
+            return False
+        self.context.ClearDetected(True)
+        return True
 
     def _resize(self, event):
         if event.width > 1 and event.height > 1:
@@ -61,7 +84,7 @@ class TkViewport(tk.Frame):
         self.focus_set()
         self._pan_start = None
         self._left_press = (event.x, event.y)
-        self.view.StartRotation(event.x, event.y)
+        self.camera.start_orbit(event.x, event.y)
 
     def _drag_left(self, event):
         # Keep the press-time gesture even if Shift changes during the drag.
@@ -74,13 +97,16 @@ class TkViewport(tk.Frame):
                 return
             self._left_press = None
             self.context.ClearDetected(True)
-        self.view.Rotation(event.x, event.y)
+        self.camera.orbit(event.x, event.y)
 
     def _release_left(self, event):
         if self._left_press is not None:
             self.context.MoveTo(event.x, event.y, self.view, False)
+            before = self.selection.selected
             self.context.SelectDetected()
             self.view.Redraw()
+            if before != self.selection.selected:
+                self.event_generate("<<SelectionChanged>>")
         self._left_press = None
         self._pan_start = None
 
@@ -94,18 +120,15 @@ class TkViewport(tk.Frame):
         if self._pan_start is None:
             return
         x, y = self._pan_start
-        self.view.Pan(event.x - x, y - event.y)
+        self.camera.pan(event.x - x, event.y - y)
         self._pan_start = (event.x, event.y)
 
     def _end_pan(self, event):
         self._pan_start = None
 
     def _zoom(self, event):
-        # Windows sends 120 units per wheel notch. OCCT expects a pixel drag.
-        travel = round(event.delta * 15 / 120)
-        if travel:
-            self.view.StartZoomAtPoint(event.x, event.y)
-            self.view.ZoomAtPoint(0, 0, travel, 0)
+        # Tk on Windows sends 120 units per wheel notch.
+        self.camera.zoom_at(event.x, event.y, event.delta / 120)
 
     def destroy(self):
         # Release the OpenGL view while Tk still owns a valid HWND.

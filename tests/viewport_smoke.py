@@ -66,7 +66,11 @@ class ViewportTests(unittest.TestCase):
             self.assertTrue(context.HasDetected(), point)
             hovered = context.DetectedOwner().Shape()
             self.assertEqual(hovered.ShapeType(), kind, point)
+            preview = frame.selection.hovered
+            self.assertIsNotNone(preview)
+            self.assertTrue(preview.shape.wrapped.IsSame(hovered))
             click(x, y)
+            self.assertEqual(frame.selection.selected, (preview,))
             self.assertEqual(context.NbSelected(), 1)
             context.InitSelected()
             self.assertTrue(context.SelectedShape().IsSame(hovered), point)
@@ -92,5 +96,62 @@ class ViewportTests(unittest.TestCase):
         self.assertTrue(context.SelectedShape().IsSame(rim))
         frame.event_generate("<Motion>", x=5, y=5)
         self.assertFalse(context.HasDetected())
+        self.assertIsNone(frame.selection.hovered)
+        self.assertEqual(frame.selection.selected[0].kind, "edge")
         click(5, 5)
+        self.assertEqual(frame.selection.selected, ())
         self.assertEqual(context.NbSelected(), 0)
+
+    def test_normal_to_selected_face_and_clear_on_rebuild(self):
+        from examples.viewer import create_window
+        from manifestcad.model_3d import BuildResult
+        from manifestcad.ui import SelectionState
+
+        root, frame = create_window()
+        self.addCleanup(root.destroy)
+        root.update()
+        view = frame.view
+        changes = []
+        frame.bind("<<SelectionChanged>>", lambda event: changes.append(frame.selection.selected))
+
+        def select(point):
+            x, y = view.Convert(*point)
+            frame.event_generate("<ButtonPress-1>", x=x, y=y)
+            frame.event_generate("<ButtonRelease-1>", x=x, y=y)
+            self.assertEqual(len(frame.selection.selected), 1)
+            self.assertEqual(changes[-1], frame.selection.selected)
+            return frame.selection.selected[0]
+
+        self.assertFalse(frame.normal_to_selection())
+        view.SetProj(-0.78, 0.35, 0.52)
+        view.FitAll(0.15)
+        before = view.Proj()
+        self.assertEqual(select((7, 5, 9)).kind, "face")
+        self.assertFalse(frame.normal_to_selection())  # Curved bore wall
+        self.assertEqual(select((0, 5, 10)).kind, "edge")
+        self.assertFalse(frame.normal_to_selection())
+        self.assertEqual(view.Proj(), before)
+
+        top = select((2, 2, 10))
+        self.assertIsNotNone(top.solid_id)
+        frame.event_generate("<Motion>", x=5, y=5)
+        scale = view.Camera().Scale()
+        frame.focus_force()
+        root.update()
+        frame.event_generate("<KeyPress-n>")
+        root.update()
+        self.assertAlmostEqual(view.Proj()[2], 1)
+        self.assertEqual(view.At(), (5, 5, 10))
+        self.assertAlmostEqual(view.Camera().Scale(), scale)
+        self.assertEqual(frame.selection.selected, (top,))
+
+        # The former up vector is now parallel to the requested normal.
+        view.SetProj(1, 0, 0)
+        view.SetUp(0, 0, 1)
+        self.assertTrue(frame.normal_to_selection())
+        self.assertAlmostEqual(view.Proj()[2], 1)
+        self.assertAlmostEqual(view.Up()[2], 0)
+
+        frame.display(BuildResult(None, None, {}, {}))
+        self.assertEqual(frame.selection, SelectionState())
+        self.assertEqual(changes[-1], ())

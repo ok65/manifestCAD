@@ -8,11 +8,37 @@ The first usable release should let someone design a simple mounting bracket fro
 
 ## Architecture
 
-Three independently testable subsystems:
+The application has three top-level packages inside `manifestcad/`. Add new work to
+a responsibility-specific subpackage. Keep each class in its own file, with related
+stateless functions in focused utility modules. Discuss a fourth top-level package
+with the project owner before creating it.
 
-1. **UI:** command registry, contextual radial menus, lightweight history/inspector, parameter entry. It expresses intent, not geometry mathematics.
-2. **Interactive modeller / viewport:** displays geometry, identifies selected subshapes, handles camera, plane picking, sketch input, snapping and previews. It submits document edits; it does not own design intent.
-3. **Parametric modelling:** owns the authoritative, versioned JSON document and history; a headless geometry generator compiles the ordered operations to generated geometry and diagnostics.
+| Package | Owns | Subpackages |
+| --- | --- | --- |
+| `parametric_model` | Authoritative JSON, operation edits, history, autosave and the generator protocol | `document`, `storage`, `contracts` |
+| `model_3d` | Evaluate active operations, build sketch profiles and solids, describe pickable geometry, control the camera | `generation`, `features`, `sketches`, `results`, `selection`, `camera` |
+| `ui` | Host the viewport, interpret gestures, highlight geometry, present selection and issue commands | `viewport`, `selection` |
+
+The caller wires a document snapshot to a generator and passes its `BuildResult` to
+`TkViewport.display()`. The parametric model can run with the standard library alone.
+Geometry generation and camera control are independent of Tk. The UI owns the window
+and asks the camera controller to perform actions in model coordinates or pixels.
+
+### Selection and commands
+
+1. Tk forwards pointer positions to OpenCascade AIS, which performs hit testing and highlighting.
+2. The viewport reads AIS on demand. `viewport.selection` returns an immutable
+   `SelectionState` with a separate `hovered` pick and a tuple of `selected` picks.
+   UI commands can listen for `<<SelectionChanged>>` and read this snapshot.
+3. Each `GeometryPick` identifies the kind (face, edge or vertex), the producing
+   solid's operation ID and the actual subshape in that build. The solid ID identifies
+   the last body operation. Individual faces can originate further back in history.
+4. A command checks its selection requirements, then passes geometry to the 3D package.
+   For example, **N** sends one selected planar face to `CameraController.normal_to()`.
+   Hover alone never changes the command target.
+5. Displaying a new result clears hover and selection. Discard old snapshots after
+   redisplay. S4 will resolve persistent design references using feature provenance
+   and geometric evidence before committing a face attachment to JSON.
 
 Keep build123d/OCP as the provisional geometry backend, OCCT AIS as the provisional viewport, Tkinter as the provisional GUI shell and PlaneGCS as a candidate constraint solver. Validate integrations before committing to them. Prefer native geometry in memory; STEP/STL are exports, not the document format.
 

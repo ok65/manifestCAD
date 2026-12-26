@@ -13,6 +13,15 @@ Python 3.10+; core uses only the standard library. Run from the extracted projec
 The geometry extra pins build123d 0.10.0, tested with Python 3.12 in the cloud. Without
 the extra, all core tests still run; integration tests skip.
 
+## Package layout
+
+- `manifestcad.parametric_model` owns the document, timeline and storage.
+- `manifestcad.model_3d` builds geometry, describes picked subshapes and controls the camera.
+- `manifestcad.ui` hosts the viewport and turns input into commands.
+
+See the [package responsibilities and selection flow](PROJECT_PLAN.md#architecture).
+The original flat modules re-export the public classes for existing callers.
+
 ## Windows viewport demo
 
 Run `python -m examples.viewer` from the project root with the geometry extra
@@ -27,6 +36,7 @@ installed. The viewer builds the drilled cube from `examples/demo_part.json`.
 | Shift + left-drag or middle-drag | Pan |
 | Wheel up / down | Zoom in / out around the pointer |
 | F | Fit the part to the window |
+| N | Look straight at the selected planar face, centred at the current zoom |
 
 Picking follows the visible sharp outlines. A click along a cylinder seam selects
 the wall, and a click at the join on a circular rim selects the rim. Dragging
@@ -35,6 +45,25 @@ preserves the selection.
 The Windows prototype embeds an OCCT view in a Tkinter frame using the frame's
 native window handle. It needs Tk and a desktop with OpenGL. Run the desktop
 check separately with `python -m unittest tests.viewport_smoke`.
+
+### Using the selection
+
+Read `viewport.selection.hovered` for a preview. Use `viewport.selection.selected`
+for commands. It contains zero or one pick under the current click behaviour.
+Each pick exposes `kind`, `solid_id` and `shape`. For example, a UI tool can react to
+a new selection without accessing the native viewer context.
+
+```python
+def on_selection(event):
+    picks = event.widget.selection.selected
+    if picks and picks[0].kind == "face":
+        print(picks[0].solid_id, picks[0].shape.area)
+
+viewport.bind("<<SelectionChanged>>", on_selection, add="+")
+```
+
+Selections belong to the displayed build. Rebuilding and displaying the result
+clears them. **N** leaves the camera in place for curved faces, edges and vertices.
 
 ## Example
 
