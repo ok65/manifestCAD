@@ -23,10 +23,24 @@ def draw_icon(canvas, label, x, y, colour, scale):
     if label == "Shapes":
         line(-9, -8, 2, -8, 2, 3, -9, 3, -9, -8)
         circle(4, 4, 6)
+    elif label == "Line":
+        line(-8, 8, 8, -8)
+        circle(-8, 8, 2)
+        circle(8, -8, 2)
+    elif label == "Square":
+        canvas.create_rectangle(*points(-9, -9, 9, 9), outline=colour, width=width)
     elif label == "Circle":
         circle(0, 0, 9)
         line(-2, 0, 2, 0)
         line(0, -2, 0, 2)
+    elif label == "Centred":
+        canvas.create_rectangle(*points(-9, -9, 9, 9), outline=colour, width=width)
+        line(-2, 0, 2, 0)
+        line(0, -2, 0, 2)
+        line(2, -2, 8, -8, arrow="last")
+    elif label == "Corner to corner":
+        canvas.create_rectangle(*points(-8, -8, 8, 8), outline=colour, width=width)
+        line(-8, 8, 8, -8, arrow="both")
     elif label == "Finish":
         line(-9, 0, -3, 7, 9, -7)
     elif label == "Coincident":

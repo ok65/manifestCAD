@@ -1,6 +1,7 @@
-"""A two-ring marking menu drawn above the native 3D window."""
+"""A marking menu with optional command choices above the native 3D window."""
 import math
 import tkinter as tk
+from collections.abc import Mapping
 from tkinter import font
 
 from ..selection.selection_state import SelectionState
@@ -9,22 +10,47 @@ from .icons import draw_icon
 
 # Clockwise angles in screen coordinates. Keep these directions stable across contexts.
 DIRECTIONS = {"Sketch": -90, "Tree": -90, "View": 0, "Shapes": 0, "Select": 90, "Measure": 180}
-CENTRE, INNER, OUTER = 27, 102, 190
+CENTRE, INNER, OUTER, CHOICES = 27, 102, 190, 285
+
+
+def _choices(action):
+    choices = getattr(action, "choices", None)
+    return choices if isinstance(choices, Mapping) else {}
+
+
+def _sectors(commands, direction, span=90):
+    if not commands:
+        return
+    width = span / len(commands)
+    for index, label in enumerate(commands):
+        yield label, direction - span / 2 + (index + 0.5) * width, width
+
+
+def _inside(angle, direction, span):
+    return (angle - direction + span / 2) % 360 < span
 
 
 def hit_test(dx, dy, groups):
-    """Return the branch and optional leaf under the pointer, in menu pixels."""
+    """Return (group, command), adding a choice only over the third ring."""
     radius = math.hypot(dx, dy)
-    if radius < CENTRE or radius > OUTER:
+    if radius < CENTRE or radius > CHOICES:
         return None, None
     angle = math.degrees(math.atan2(dy, dx))
     for group, commands in groups.items():
-        offset = (angle - DIRECTIONS[group] + 45) % 360
-        if offset < 90:
-            if radius <= INNER:
-                return group, None
-            label = list(commands)[int(offset * len(commands) / 90)]
-            return group, label if commands[label] is not None else None
+        if not _inside(angle, DIRECTIONS[group], 90):
+            continue
+        if radius <= INNER:
+            return group, None
+        for label, direction, span in _sectors(commands, DIRECTIONS[group]):
+            if not _inside(angle, direction, span):
+                continue
+            action = commands[label]
+            if radius <= OUTER:
+                return group, label if action is not None else None
+            choices = _choices(action)
+            for choice, centre, width in _sectors(choices, direction, span):
+                if _inside(angle, centre, width):
+                    return group, label, choice if choices[choice] is not None else None
     return None, None
 
 
@@ -55,12 +81,15 @@ class RadialMenu(tk.Canvas):
         self.cancel()
         self._groups = self._commands(selection)
         width, height = self.master.winfo_width(), self.master.winfo_height()
-        self._scale = min(self.winfo_fpixels("1i") / 96, (min(width, height) - 4) / (2 * OUTER))
+        has_choices = any(_choices(action) for commands in self._groups.values()
+                          for action in commands.values())
+        outer = CHOICES if has_choices else OUTER
+        self._scale = min(self.winfo_fpixels("1i") / 96, (min(width, height) - 4) / (2 * outer))
         if self._scale <= 0 or not self._groups:
             self.cancel()
             return
         self._font.configure(size=-max(8, round(13 * self._scale)))
-        self._radius = math.ceil(OUTER * self._scale) + 1
+        self._radius = math.ceil(outer * self._scale) + 1
         # Keep every leaf reachable even when the press is against the viewport edge.
         r = self._radius
         self._origin = x, y
@@ -88,8 +117,10 @@ class RadialMenu(tk.Canvas):
     def _release(self, event):
         if not self.active:
             return
-        group, label = self._hit(event)
+        group, label, *choice = self._hit(event)
         action = self._groups[group][label] if label is not None else None
+        if choice:
+            action = _choices(action).get(choice[0])
         self.cancel()
         if action is not None:
             action()
@@ -105,17 +136,22 @@ class RadialMenu(tk.Canvas):
 
     def _draw(self):
         self.delete("all")
-        group, leaf = self._active
+        group, leaf, *selected = self._active
+        choice = selected[0] if selected else None
         for name in self._groups:
             self._sector(CENTRE, INNER, DIRECTIONS[name], 90, name, name == group)
         if group is not None:
             commands = self._groups[group]
-            span = 90 / len(commands)
-            for index, name in enumerate(commands):
-                angle = DIRECTIONS[group] - 45 + (index + 0.5) * span
+            for name, angle, span in _sectors(commands, DIRECTIONS[group]):
                 icon = "Tree" if group == "Tree" else name
                 self._sector(INNER, OUTER, angle, span, name, name == leaf,
                              icon=icon, enabled=commands[name] is not None)
+                if name != leaf:
+                    continue
+                choices = _choices(commands[name])
+                for mode, centre, width in _sectors(choices, angle, span):
+                    self._sector(OUTER, CHOICES, centre, width, mode, choice == mode,
+                                 enabled=choices[mode] is not None)
         r, size = self._radius, 5 * self._scale
         self.create_oval(r-size, r-size, r+size, r+size, outline="", fill="#00bda9")
 
@@ -139,6 +175,11 @@ class RadialMenu(tk.Canvas):
             ink = "white"
         self.create_polygon(polygon, fill=fill, outline="#f7f9f9", width=2)
         x, y = point((inner + outer) / 2, angle)
+        if inner == OUTER:
+            draw_icon(self, label, x, y - 13 * self._scale, ink, self._scale)
+            self.create_text(x, y + 11 * self._scale, text=label.replace(" to ", "\nto "),
+                             font=self._font, fill=ink, justify="center")
+            return
         draw_icon(self, icon or label, x, y - 10 * self._scale, ink, self._scale)
         width = (75 if inner == CENTRE else min(124, 3 * span)) * self._scale
         text = label if len(label) <= 24 else label[:23] + "…"

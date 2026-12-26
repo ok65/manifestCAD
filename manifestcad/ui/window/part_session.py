@@ -45,18 +45,28 @@ class PartSession:
         ))
         return operation_id
 
+    @property
+    def extruded_profiles(self):
+        """Sketch IDs required to have closed boundaries at the current cursor."""
+        return {op["parameters"]["profile"] for op in self.model.active_document()["operations"]
+                if op["enabled"] and op["type"] == "extrude"}
+
     def add_circle(self, operation_id: str, centre, radius: float) -> None:
         """Append a circle in local sketch coordinates."""
+        self.add_entity(operation_id, {"type": "circle", "centre": list(centre), "radius": radius})
+
+    def add_entity(self, operation_id: str, entity: dict) -> None:
+        self.add_entities(operation_id, [entity])
+
+    def add_entities(self, operation_id: str, entities) -> None:
+        """Commit geometry as one regenerable edit, including a complete line loop."""
         if operation_id not in self.result.profiles:
             raise DocumentError("Expected an active, enabled sketch.")
         parameters = self.model.get_operation(operation_id)["parameters"]
-        parameters["geometry"].append({
-            "id": uuid4().hex,
-            "type": "circle",
-            "centre": list(centre),
-            "radius": radius,
-            "constraint": "default",
-        })
+        for entity in entities:
+            parameters["geometry"].append({
+                **entity, "id": uuid4().hex, "constraint": "default",
+            })
         self._apply(lambda model: model.edit_operation(operation_id, parameters=parameters))
 
     def edit(self, operation_id: str, *, name: str, enabled: bool, parameters_json: str):

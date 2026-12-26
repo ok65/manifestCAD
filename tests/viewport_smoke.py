@@ -263,7 +263,7 @@ class ViewportTests(unittest.TestCase):
         self.assertEqual(saved()["parameters"]["plane"]["type"], "coincident")
         centre = view.Convert(6., 20., 32.)
         command((310, 300), 145, 0)
-        self.assertIsNone(root.sketch.centre)
+        self.assertIsNone(root.sketch.anchor)
         frame.event_generate("<Motion>", x=centre[0], y=centre[1])
         root.update()
         self.assertTrue(root.sketch.find_withtag("tool"))
@@ -297,7 +297,7 @@ class ViewportTests(unittest.TestCase):
         frame.event_generate("<Escape>")
         root.update()
         self.assertTrue(root.sketch.active)
-        self.assertIsNone(root.sketch.centre)
+        self.assertIsNone(root.sketch.anchor)
         self.assertIsNone(root.sketch.tool)
         self.assertFalse(root.sketch.find_withtag("tool"))
         click(centre)
@@ -330,6 +330,127 @@ class ViewportTests(unittest.TestCase):
         frame.event_generate("<Escape>")
         self.wait_for_camera(root, frame)
         self.assertFalse(root.sketch.active)
+
+    def test_shapes_modes_and_snap_distance_during_a_line_chain(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from app import create_window
+
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "drawing.json"
+        example = Path(__file__).resolve().parents[1] / "examples" / "l_bracket.json"
+        path.write_bytes(example.read_bytes())
+        root, frame = create_window(path)
+        self.addCleanup(root.destroy)
+        root.update()
+        sketch = root.sketch
+        key = root.session.create_sketch({"type": "datum", "name": "XY"})
+        root._refresh()
+        sketch.enter(key)
+        self.wait_for_camera(root, frame)
+        frame.focus_force()
+        root.update()
+
+        def point(gesture, position):
+            frame.event_generate(gesture, x=position[0], y=position[1])
+            root.update()
+
+        def click(position):
+            point("<ButtonPress-1>", position)
+            point("<ButtonRelease-1>", position)
+
+        def choose(dx, dy):
+            point("<ButtonPress-3>", (460, 310))
+            menu = frame.menu
+            x = menu.winfo_x() + menu.winfo_width() // 2 + round(dx * menu._scale)
+            y = menu.winfo_y() + menu.winfo_height() // 2 + round(dy * menu._scale)
+            point("<B3-Motion>", (x, y))
+            point("<ButtonRelease-3>", (x, y))
+
+        def entities():
+            return root.session.model.get_operation(key)["parameters"]["geometry"]
+
+        # Circle and square have independent defaults. Place by diagonal drag.
+        choose(235, 30)
+        self.assertEqual(sketch.modes["circle"], "corner")
+        point("<ButtonPress-1>", (345, 300))
+        point("<B1-Motion>", (425, 380))
+        point("<ButtonRelease-1>", (425, 380))
+        circle, = entities()
+        self.assertEqual(sketch._screen(circle["centre"]), (385, 340))
+        choose(125, 72)
+        self.assertEqual(sketch.tool, "square")
+        self.assertEqual(sketch.modes["square"], "centred")
+        click((620, 330))
+        click((660, 370))
+        square = entities()[1]
+        self.assertEqual(square["type"], "rectangle")
+        self.assertEqual(square["width"], square["height"])
+        self.assertEqual(sketch._screen(square["centre"]), (620, 330))
+
+        choose(188, 144)
+        self.assertEqual(sketch.modes["square"], "corner")
+        choose(125, 72)
+        self.assertEqual(sketch.modes["square"], "corner")
+        choose(145, 0)
+        self.assertEqual(sketch.modes["circle"], "corner")
+        choose(235, -30)
+        self.assertEqual(sketch.modes["circle"], "centred")
+        self.assertEqual(sketch.modes["square"], "corner")
+
+        choose(125, -72)
+        self.assertEqual(sketch.tool, "line")
+        # The same pointer position reads the live setting, without changing zoom.
+        nearby = (392, 340)
+        root.settings["snap_distance_px"] = 3
+        point("<Motion>", nearby)
+        self.assertFalse(sketch.find_withtag("snap"))
+        root.settings["snap_distance_px"] = 12
+        point("<Motion>", nearby)
+        self.assertTrue(sketch.find_withtag("snap"))
+        click(nearby)
+        self.assertEqual(sketch.anchor, tuple(circle["centre"]))
+        click((460, 470))
+        click((575, 375))
+        first, second = entities()[2:]
+        self.assertEqual(first["start"], circle["centre"])
+        self.assertEqual(second["start"], first["end"])
+        x, y = square["centre"]
+        half = square["width"] / 2
+        self.assertEqual(second["end"], [x - half, y - half])
+        self.assertEqual(tuple(second["end"]), sketch.anchor)
+        self.assertEqual(len(root.session.result.profiles[key].open_edges), 2)
+        frame.event_generate("<Escape>")
+        root.update()
+        self.assertIsNone(sketch.tool)
+        choose(125, -72)
+        click((462, 472))
+        self.assertEqual(sketch.anchor, tuple(first["end"]))
+        root.session.reload()
+        self.assertEqual(root.session.model.get_operation(key)["parameters"]["geometry"],
+                         [circle, square, first, second])
+
+        # A sketch consumed by an extrusion stages its chain until the loop closes.
+        sketch.finish()
+        self.wait_for_camera(root, frame)
+        profile_id = root.session.model.operations[4]["id"]
+        sketch.enter(profile_id)
+        self.wait_for_camera(root, frame)
+        choose(125, -72)
+        before = path.read_bytes()
+        origin = sketch._screen((16, 27))
+        click(origin)
+        click(sketch._screen((24, 27)))
+        click(sketch._screen((20, 34)))
+        self.assertEqual(path.read_bytes(), before)
+        self.assertTrue(sketch.find_withtag("pending"))
+        click((origin[0] + 5, origin[1]))
+        edges = root.session.model.get_operation(profile_id)["parameters"]["geometry"][-3:]
+        self.assertEqual(edges[-1]["end"], edges[0]["start"])
+        self.assertFalse(sketch.find_withtag("pending"))
+        self.assertFalse(root.session.result.profiles[profile_id].open_edges)
+        self.assertNotEqual(path.read_bytes(), before)
 
     def test_bracket_tree_edit(self):
         import json

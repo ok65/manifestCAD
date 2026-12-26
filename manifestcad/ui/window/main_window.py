@@ -2,6 +2,7 @@
 import tkinter as tk
 from tkinter import messagebox
 
+from ..config import Config
 from ..operations.operation_editor import OperationEditor
 from ..operations.operation_tree import OperationTree
 from ..radial.commands import viewport_commands
@@ -16,6 +17,7 @@ class MainWindow(tk.Tk):
     def __init__(self, session: PartSession):
         super().__init__()
         self.session = session
+        self.settings = Config()
         self.title(f"ManifestCAD — {session.name}")
         self.geometry("960x720")
         self.viewport = TkViewport(self, menu_commands=self._commands)
@@ -30,7 +32,8 @@ class MainWindow(tk.Tk):
             viewport=self.viewport,
         )
         self.operation_tree.toggle()
-        self.sketch = SketchMode(self, self.viewport, session, self._refresh, self.operation_tree)
+        self.sketch = SketchMode(self, self.viewport, session, self._refresh,
+                                 self.operation_tree, self.settings)
         self.operation_tree.bind("<<EditOperation>>", self._open_editor)
         self.viewport.bind("<F2>", self._parameters)
         self.bind("<Key-t>", self.operation_tree.toggle)
@@ -39,9 +42,7 @@ class MainWindow(tk.Tk):
     def _display(self, *, fit=True):
         # Consumed sketches only show while editing. Free sketches remain visible.
         session = self.session
-        used = {op["parameters"]["profile"] for op in session.model.active_document()["operations"]
-                if op["enabled"] and op["type"] == "extrude"}
-        visible = session.result.profiles.keys() - used
+        visible = session.result.profiles.keys() - session.extruded_profiles
         self.viewport.display(session.result, fit=fit, visible_profiles=visible)
 
     def _refresh(self):

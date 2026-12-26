@@ -86,23 +86,42 @@ for top views and −Y for bottom views, matching the orientation cube.
 A selected planar face takes priority for **Sketch**.
 With no selection, the wheel uses the flat face under the pointer.
 
-### Draw circles on a face
+### Draw lines, circles and squares on a face
 
 1. Click a flat face. Hold the right button, drag up through **Sketch**, then
    slightly left into **Coincident** and release. **Offset** is disabled.
    The app saves an empty sketch and fits the face squarely into view.
-2. Right-drag to **Shapes → Circle**. A small circle follows the cursor while
-   the tool is active.
-3. Left-click the centre and then the rim, or drag from centre to rim and
-   release. Keep placing circles with the same tool. Use the wheel to zoom
-   or middle-drag to pan.
+2. Right-drag through **Shapes**. Choose **Line** (upper right), **Circle** (right)
+   or **Square** (lower right). Release on a tool to reuse it. To change the
+   circle or square placement mode, continue outwards to a third ring. Each
+   tool remembers its last choice independently for this session.
+3. Click twice or press, drag and release. The tool stays active.
+   - **Line** starts each segment at the last endpoint. Snap back to the first
+     point to close a loop.
+   - **Centred** (initial default) starts at the centre. Click the rim of a
+     circle or a corner of a square.
+   - **Corner to corner** starts at one corner. Drag to the opposite corner of
+     an axis-aligned square. A circle fits inside that same bounding square.
+     The larger horizontal or vertical change sets the side length.
 4. **Escape** clears the tool and its unfinished preview. If the wheel is open,
    Escape closes it first. With no tool active, **Escape** or **Sketch → Finish**
    restores the previous camera.
-   Placed circles are already saved. Double-click a sketch in the tree to resume.
+   Double-click a sketch in the tree to resume.
+
+The tool snaps to the nearest node in the current sketch. An orange marker
+shows the target. Circle and rectangle centres, rectangle corners, line endpoints
+and arc points are available. This copies the exact coordinates at placement.
+Use the wheel to zoom or middle-drag to pan.
+
+The desktop window shares one dictionary-backed `Config` from
+`manifestcad/ui/config.py`. `settings["snap_distance_px"]` sets the capture
+distance in screen pixels. Set it to zero to disable snapping. The separate
+`drag_threshold_px` setting distinguishes drags from click jitter.
 
 Unused sketches appear as blue outlines. Double-click a nested sketch to edit
-the profile used by an extrusion. Each click that places a circle rebuilds the
+the profile used by an extrusion. Standalone sketches save each segment, including open chains.
+In a sketch that already drives an extrusion, click the first node to close and
+save the outlined loop. Esc clears the unfinished loop. The app rebuilds the
 active history before autosaving. An invalid edit leaves the last saved sketch intact.
 
 Face alignment, sketch entry and exit, view cube turns and zoom ease into
@@ -273,7 +292,9 @@ The coordinates set its placement directly.
 An empty sketch has `"geometry": []`. Extrusion requires a closed modelling loop.
 The first boundary fills,
 the next nested boundary leaves a hole, and the third creates an island.
-Open, touching, crossing or self-intersecting boundaries fail the build.
+Open chains are saved and displayed as edges. Extrusion requires every
+non-construction path to close. Touching, crossing or self-intersecting
+closed boundaries fail the build.
 The document stores constraints. The generator rejects nonempty constraint lists
 until sketch solving is available.
 

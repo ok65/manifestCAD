@@ -94,8 +94,8 @@ class TkViewport(tk.Frame):
         from OCP.Graphic3d import Graphic3d_ZLayerId_Topmost
         from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
 
-        for face in profile.faces:
-            lines = AIS_Shape(face.wrapped)
+        for shape in (*profile.faces, *profile.open_edges):
+            lines = AIS_Shape(shape.wrapped)
             lines.SetColor(Quantity_Color(0.01, 0.08, 0.52, Quantity_TOC_RGB))
             lines.SetWidth(2.0)
             if editing:
