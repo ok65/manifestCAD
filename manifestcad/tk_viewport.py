@@ -57,6 +57,7 @@ class TkViewport(tk.Frame):
     def display(self, result: BuildResult):
         from OCP.AIS import AIS_Shape
         from OCP.Aspect import Aspect_TOL_SOLID
+        from OCP.GeomAbs import GeomAbs_C0
         from OCP.Prs3d import Prs3d_LineAspect
         from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
 
@@ -67,6 +68,8 @@ class TkViewport(tk.Frame):
             edge_color = Quantity_Color(0.045, 0.06, 0.07, Quantity_TOC_RGB)
             shape.Attributes().SetFaceBoundaryAspect(Prs3d_LineAspect(edge_color, Aspect_TOL_SOLID, 1))
             shape.Attributes().SetFaceBoundaryDraw(True)
+            # Outline sharp joins and leave smooth boundaries such as cylinder seams unmarked.
+            shape.Attributes().SetFaceBoundaryUpperContinuity(GeomAbs_C0)
             self.context.Display(shape, 1, 0, False)
         self.fit()
 
