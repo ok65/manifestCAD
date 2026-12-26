@@ -4,8 +4,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from manifestcad import BuildResult, ParametricModel
-from manifestcad.build123d_generator import Build123dGenerator, GeometryError
+from manifestcad.parametric_model import ParametricModel
+from manifestcad.model_3d import Build123dGenerator, BuildResult, GeometryError
 
 
 @unittest.skipUnless(importlib.util.find_spec("build123d"), "optional build123d not installed")

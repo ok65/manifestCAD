@@ -38,8 +38,8 @@ check separately with `python -m unittest tests.viewport_smoke`.
 
 ## Example
 
-    from manifestcad import ParametricModel
-    from manifestcad.build123d_generator import Build123dGenerator
+    from manifestcad.parametric_model import ParametricModel
+    from manifestcad.model_3d import Build123dGenerator
     from build123d import export_step
 
     model = ParametricModel.load("examples/demo_part.json", generator=Build123dGenerator())

@@ -2,8 +2,8 @@ import importlib.util
 import math
 import unittest
 
-from manifestcad import ParametricModel
-from manifestcad.build123d_generator import Build123dGenerator, GeometryError
+from manifestcad.parametric_model import ParametricModel
+from manifestcad.model_3d import Build123dGenerator, GeometryError
 
 
 def circle(entity_id, radius, centre=(0, 0)):

@@ -1,8 +1,8 @@
 """Run once from the project root: python -m examples.create_part"""
 from pathlib import Path
 from build123d import export_step
-from manifestcad import ParametricModel
-from manifestcad.build123d_generator import Build123dGenerator
+from manifestcad.parametric_model import ParametricModel
+from manifestcad.model_3d import Build123dGenerator
 
 
 def main():

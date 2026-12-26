@@ -2,8 +2,8 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from manifestcad import ParametricModel
-from manifestcad.build123d_generator import Build123dGenerator
+from manifestcad.parametric_model import ParametricModel
+from manifestcad.model_3d import Build123dGenerator
 
 
 def main():

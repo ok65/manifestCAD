@@ -2,9 +2,9 @@
 from pathlib import Path
 import tkinter as tk
 
-from manifestcad import ParametricModel
-from manifestcad.build123d_generator import Build123dGenerator
-from manifestcad.tk_viewport import TkViewport
+from manifestcad.parametric_model import ParametricModel
+from manifestcad.model_3d import Build123dGenerator
+from manifestcad.ui import TkViewport
 
 
 def create_window():

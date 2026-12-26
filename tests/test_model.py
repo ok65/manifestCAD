@@ -4,15 +4,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from manifestcad import DocumentError, FileConflictError, ParametricModel
-
-
-class RecordingGenerator:
-    def generate(self, document):
-        # Stand-in for a future build123d adapter.
-        result = [op["id"] for op in document["operations"] if op["enabled"]]
-        document["operations"].clear()
-        return result
+from manifestcad.parametric_model import DocumentError, FileConflictError, ParametricModel
+from tests.recording_generator import RecordingGenerator
 
 
 class ModelTests(unittest.TestCase):
@@ -145,7 +138,7 @@ class ModelTests(unittest.TestCase):
     def test_failed_write_leaves_memory_and_disk_unchanged(self):
         old = self.model.document
         raw = self.path.read_bytes()
-        with patch("manifestcad.model.os.replace", side_effect=OSError("test failure")):
+        with patch("manifestcad.parametric_model.storage.document_io.os.replace", side_effect=OSError("test failure")):
             with self.assertRaises(OSError):
                 self.add("box")
         self.assertEqual(self.model.document, old)
