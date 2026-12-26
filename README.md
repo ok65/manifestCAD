@@ -70,7 +70,10 @@ nonparallel flat faces give the smaller angle between their planes. Other pairs
 give minimum distance. Select one or two items to measure.
 
 **View → Normal to** targets the hovered flat face. Over empty space, a single
-selection supplies the target. A selected planar face takes priority for **Sketch**.
+selection supplies the target. The camera keeps world Z upright and uses +Y
+for top views and −Y for bottom views, matching the orientation cube.
+
+A selected planar face takes priority for **Sketch**.
 With no selection, the wheel uses the flat face under the pointer.
 
 ### Draw circles on a face

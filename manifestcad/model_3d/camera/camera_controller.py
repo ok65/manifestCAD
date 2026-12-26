@@ -106,20 +106,26 @@ class CameraController:
         with self._move(self.TURN_SECONDS if animate else 0):
             self.view.SetProj(V3d_XposYnegZpos)
 
+    @staticmethod
+    def _world_up(normal):
+        """Project world Z onto the view plane, matching the cube at either pole."""
+        from OCP.gp import gp_Dir
+
+        up = gp_Dir(0, 0, 1)
+        if normal.IsParallel(up, 1e-9):
+            up = gp_Dir(0, 1 if normal.Z() > 0 else -1, 0)
+        right = up.Crossed(normal)
+        return normal.Crossed(right)
+
     def snap_to(self, side: V3d_TypeOfOrientation) -> None:
         """Turn about the current target, keeping the zoom and a predictable roll."""
         from OCP.V3d import V3d
-        from OCP.gp import gp_Dir
 
         normal = V3d.GetProjAxis_s(side)
         with self._move(self.TURN_SECONDS):
             camera = self.view.Camera()
             camera.SetDirection(normal.Reversed())
-            # Keep Z upright in elevations. Flip screen up when looking from underneath.
-            if normal.Z():
-                camera.SetUp(gp_Dir(0, 1 if normal.Z() > 0 else -1, 0))
-            else:
-                camera.SetUp(gp_Dir(0, 0, 1))
+            camera.SetUp(self._world_up(normal))
 
     def fit(self, *, animate=True) -> None:
         with self._move(self.FIT_SECONDS if animate else 0):
@@ -147,7 +153,7 @@ class CameraController:
 
     def normal_to(self, face: Face) -> bool:
         """Look along a planar face's inward direction, keeping the current scale."""
-        from build123d import GeomType, Vector
+        from build123d import GeomType
         from OCP.gp import gp_Dir, gp_Pnt
 
         if face.geom_type != GeomType.PLANE:
@@ -158,15 +164,10 @@ class CameraController:
         centre = face.center()
         eye = centre + normal * camera.Distance()
 
-        # Project screen up onto the face. Looking straight along the old up
-        # direction needs a different axis to avoid a zero-length vector.
-        up = Vector(*self.view.Up())
-        if abs(up.dot(normal)) > 0.999999:
-            up = Vector(0, 1, 0) if abs(normal.Y) < 0.9 else Vector(0, 0, 1)
-        up = (up - normal * up.dot(normal)).normalized()
+        up = self._world_up(gp_Dir(*normal))
         with self._move(self.TURN_SECONDS):
             camera.SetEyeAndCenter(gp_Pnt(*eye), gp_Pnt(*centre))
-            camera.SetUp(gp_Dir(*up))
+            camera.SetUp(up)
         return True
 
     def frame_sketch(self, plane: Plane, face: Face | None = None) -> None:

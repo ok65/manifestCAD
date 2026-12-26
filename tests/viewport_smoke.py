@@ -142,11 +142,13 @@ class ViewportTests(unittest.TestCase):
         self.assertFalse(root.sketch.active)
         self.assertEqual(frame.selection.selected, (start,))
 
-        # Release directly after a fast drag, with no intervening motion events.
-        press(upright)
+        # A rolled orbit must not carry its tilt into the right-hand elevation.
+        frame.view.SetUp(0., 0.25, 1.)
+        press(frame.view.Convert(6., 20., 30.))
         move(130, -75, release=True)
         self.wait_for_camera(root, frame)
         self.assertAlmostEqual(frame.view.Proj()[0], 1)
+        self.assertEqual(frame.view.Up(), (0., 0., 1.))
         self.assertEqual(frame.selection.selected, (start,))
         self.assertIsNone(frame.selection.hovered)
 
@@ -162,6 +164,7 @@ class ViewportTests(unittest.TestCase):
         move(130, -75, release=True)
         self.wait_for_camera(root, frame)
         self.assertAlmostEqual(frame.view.Proj()[2], 1)
+        self.assertEqual(frame.view.Up(), (0., 1., 0.))
         press((6, 6))
         move(0, 145, release=True)
         self.assertEqual(frame.selection.selected, ())
@@ -622,13 +625,13 @@ class ViewportTests(unittest.TestCase):
         self.assertAlmostEqual(view.Camera().Scale(), scale)
         self.assertEqual(frame.selection.selected, (top,))
 
-        # The former up vector is now parallel to the requested normal.
+        # The top view also uses the same roll when the previous up was parallel.
         view.SetProj(1, 0, 0)
         view.SetUp(0, 0, 1)
         self.assertTrue(frame.normal_to_selection())
         self.wait_for_camera(root, frame)
         self.assertAlmostEqual(view.Proj()[2], 1)
-        self.assertAlmostEqual(view.Up()[2], 0)
+        self.assertEqual(view.Up(), (0., 1., 0.))
 
         frame.display(BuildResult(None, None, {}, {}))
         self.assertEqual(frame.selection, SelectionState())
