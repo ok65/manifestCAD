@@ -1,3 +1,4 @@
+import math
 import unittest
 
 from manifestcad.model_3d.sketches.drawing import make_entity, sketch_nodes
@@ -17,7 +18,7 @@ class DrawingTests(unittest.TestCase):
             "type": "rectangle", "centre": [2, 1], "width": 8, "height": 8,
         })
 
-    def test_corner_shapes_share_a_bounding_square_in_each_quadrant(self):
+    def test_corner_square_is_axis_aligned_in_each_quadrant(self):
         for end, centre in [
             ((7, 3), [4.5, 3.5]), ((0, 6), [-0.5, 3.5]),
             ((-3, 0), [-0.5, -1.5]), ((4, -4), [4.5, -1.5]),
@@ -26,9 +27,16 @@ class DrawingTests(unittest.TestCase):
                 self.assertEqual(make_entity("square", "corner", (2, 1), end), {
                     "type": "rectangle", "centre": centre, "width": 5, "height": 5,
                 })
-                self.assertEqual(make_entity("circle", "corner", (2, 1), end), {
-                    "type": "circle", "centre": centre, "radius": 2.5,
-                })
+
+    def test_circle_uses_exact_opposite_corners_in_any_direction(self):
+        for corner in [(9, 3), (-9, 3), (-9, -3), (9, -3), (0, 6), (6, 0), (6, 6)]:
+            with self.subTest(corner=corner):
+                start = (2, 1)
+                end = (2 + corner[0], 1 + corner[1])
+                circle = make_entity("circle", "corner", start, end)
+                self.assertEqual(circle["centre"], [2 + corner[0] / 2, 1 + corner[1] / 2])
+                self.assertAlmostEqual(2 * math.sqrt(2) * circle["radius"], math.dist(start, end))
+                self.assertEqual(circle, make_entity("circle", "corner", end, start))
 
     def test_zero_size_previews(self):
         for mode in ("centred", "corner"):

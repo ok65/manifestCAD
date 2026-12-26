@@ -100,9 +100,11 @@ With no selection, the wheel uses the flat face under the pointer.
      point to close a loop.
    - **Centred** (initial default) starts at the centre. Click the rim of a
      circle or a corner of a square.
-   - **Corner to corner** starts at one corner. Drag to the opposite corner of
-     an axis-aligned square. A circle fits inside that same bounding square.
-     The larger horizontal or vertical change sets the side length.
+   - **Corner to corner** for a circle uses the two picks as opposite corners
+     of a rotating guide square. The circle sits halfway between them and touches
+     all four sides. Snapping either corner uses the exact sketch node.
+   - **Corner to corner** for a square keeps its sides aligned to the sketch
+     axes. The larger horizontal or vertical change sets its side length.
 4. **Escape** clears the tool and its unfinished preview. If the wheel is open,
    Escape closes it first. With no tool active, **Escape** or **Sketch → Finish**
    restores the previous camera.

@@ -371,20 +371,33 @@ class ViewportTests(unittest.TestCase):
         def entities():
             return root.session.model.get_operation(key)["parameters"]["geometry"]
 
-        # Circle and square have independent defaults. Place by diagonal drag.
+        # A shallow diagonal must preserve both snapped endpoints. Previously
+        # the shorter axis was stretched to match the longer one.
+        choose(125, -72)
+        click((337, 324))
+        click((433, 356))
+        guide, = entities()
         choose(235, 30)
         self.assertEqual(sketch.modes["circle"], "corner")
-        point("<ButtonPress-1>", (345, 300))
-        point("<B1-Motion>", (425, 380))
-        point("<ButtonRelease-1>", (425, 380))
-        circle, = entities()
-        self.assertEqual(sketch._screen(circle["centre"]), (385, 340))
+        point("<ButtonPress-1>", (341, 327))
+        point("<B1-Motion>", (428, 360))
+        self.assertTrue(sketch.find_withtag("snap"))
+        box, = [sketch.coords(i) for i in sketch.find_withtag("preview")
+                if sketch.type(i) == "line" and len(sketch.coords(i)) == 10]
+        self.assertEqual(box[:2], list(sketch._screen(guide["start"])))
+        self.assertEqual(box[4:6], list(sketch._screen(guide["end"])))
+        point("<ButtonRelease-1>", (428, 360))
+        _, circle = entities()
+        for mid, a, b in zip(circle["centre"], guide["start"], guide["end"]):
+            self.assertAlmostEqual(mid, (a + b) / 2)
+        self.assertAlmostEqual(8 * circle["radius"] ** 2,
+                               sum((a - b)**2 for a, b in zip(guide["start"], guide["end"])))
         choose(125, 72)
         self.assertEqual(sketch.tool, "square")
         self.assertEqual(sketch.modes["square"], "centred")
         click((620, 330))
         click((660, 370))
-        square = entities()[1]
+        square = entities()[2]
         self.assertEqual(square["type"], "rectangle")
         self.assertEqual(square["width"], square["height"])
         self.assertEqual(sketch._screen(square["centre"]), (620, 330))
@@ -413,14 +426,14 @@ class ViewportTests(unittest.TestCase):
         self.assertEqual(sketch.anchor, tuple(circle["centre"]))
         click((460, 470))
         click((575, 375))
-        first, second = entities()[2:]
+        first, second = entities()[3:]
         self.assertEqual(first["start"], circle["centre"])
         self.assertEqual(second["start"], first["end"])
         x, y = square["centre"]
         half = square["width"] / 2
         self.assertEqual(second["end"], [x - half, y - half])
         self.assertEqual(tuple(second["end"]), sketch.anchor)
-        self.assertEqual(len(root.session.result.profiles[key].open_edges), 2)
+        self.assertEqual(len(root.session.result.profiles[key].open_edges), 3)  # Guide plus two segments.
         frame.event_generate("<Escape>")
         root.update()
         self.assertIsNone(sketch.tool)
@@ -429,7 +442,7 @@ class ViewportTests(unittest.TestCase):
         self.assertEqual(sketch.anchor, tuple(first["end"]))
         root.session.reload()
         self.assertEqual(root.session.model.get_operation(key)["parameters"]["geometry"],
-                         [circle, square, first, second])
+                         [guide, circle, square, first, second])
 
         # A sketch consumed by an extrusion stages its chain until the loop closes.
         sketch.finish()

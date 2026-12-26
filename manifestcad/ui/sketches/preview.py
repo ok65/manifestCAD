@@ -25,21 +25,28 @@ def draw_preview(canvas, tool, mode, project, anchor, end, entity):
         canvas.create_line(ax, ay, x, y, fill=colour, width=2, tags="preview")
         size = f"L {math.dist(anchor, end):.2f}"
     else:
-        cx, cy = project(entity["centre"])
         if tool == "circle":
             size = f"R {entity['radius']:.2f}"
             half = entity["radius"]
         else:
             size = f"Side {entity['width']:.2f}"
             half = entity["width"] / 2
-        px, py = project((entity["centre"][0] + half, entity["centre"][1]))
-        r = math.hypot(px - cx, py - cy)
+        if tool == "circle" and mode == "corner":
+            # Use the two projected picks directly so pixel rounding cannot shift a corner.
+            cx, cy = (ax + x) / 2, (ay + y) / 2
+            dx, dy = (x - ax) / 2, (y - ay) / 2
+            r = math.hypot(dx, dy) / math.sqrt(2)
+            # A quarter-turn of the half-diagonal gives the other two corners.
+            canvas.create_line(ax, ay, cx-dy, cy+dx, x, y, cx+dy, cy-dx, ax, ay,
+                               fill="#164958", dash=(4, 3), tags="preview")
+        else:
+            cx, cy = project(entity["centre"])
+            px, py = project((entity["centre"][0] + half, entity["centre"][1]))
+            r = math.hypot(px - cx, py - cy)
         bounds = cx-r, cy-r, cx+r, cy+r
         if tool == "square":
             canvas.create_rectangle(*bounds, outline=colour, width=2, tags="preview")
         else:
-            if mode == "corner":
-                canvas.create_rectangle(*bounds, outline="#164958", dash=(4, 3), tags="preview")
             canvas.create_oval(*bounds, outline=colour, width=2, tags="preview")
         canvas.create_line(ax, ay, x, y, fill="#164958", dash=(4, 3), tags="preview")
     canvas.create_oval(ax-3, ay-3, ax+3, ay+3, fill=colour, outline="white", tags="preview")

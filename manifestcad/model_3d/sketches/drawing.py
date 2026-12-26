@@ -1,5 +1,5 @@
 """Sketch drawing and snapping in local XY coordinates."""
-from math import dist
+from math import dist, sqrt
 
 
 def make_entity(tool: str, mode: str, start: tuple[float, float], end: tuple[float, float]) -> dict:
@@ -8,21 +8,23 @@ def make_entity(tool: str, mode: str, start: tuple[float, float], end: tuple[flo
         return {"type": "line", "start": list(start), "end": list(end)}
     if tool not in ("circle", "square"):
         raise ValueError(f"Unsupported drawing tool: {tool}")
-    if tool == "circle" and mode == "centred":
-        return {"type": "circle", "centre": list(start), "radius": dist(start, end)}
+    if mode not in ("centred", "corner"):
+        raise ValueError(f"Unsupported drawing mode: {mode}")
 
     x, y = start
     dx, dy = end[0] - x, end[1] - y
+    if tool == "circle":
+        if mode == "centred":
+            return {"type": "circle", "centre": list(start), "radius": dist(start, end)}
+        # The two picks form a square's diagonal, d = 2r√2, at any angle.
+        centre = [x + dx / 2, y + dy / 2]
+        return {"type": "circle", "centre": centre, "radius": dist(start, end) / (2 * sqrt(2))}
+
     half_side = max(abs(dx), abs(dy))
     if mode == "corner":
         half_side /= 2
         x += -half_side if dx < 0 else half_side
         y += -half_side if dy < 0 else half_side
-    elif mode != "centred":
-        raise ValueError(f"Unsupported drawing mode: {mode}")
-
-    if tool == "circle":
-        return {"type": "circle", "centre": [x, y], "radius": half_side}
     return {"type": "rectangle", "centre": [x, y], "width": 2 * half_side, "height": 2 * half_side}
 
 
