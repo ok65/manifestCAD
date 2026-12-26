@@ -45,8 +45,8 @@ To open your own document, pass its JSON path, for example `python app.py "my pa
 | N | Look straight at the selected planar face, centred at the current zoom |
 | T | Hide or show the operation tree without moving the camera |
 
-The upper-left tree shows the document's full history. Click the part name or
-a chevron to fold a branch. Click an operation label to highlight its row.
+The upper-left tree floats over the model and shows the document's full history. Click the part name or
+a chevron to fold a branch. Click a label to mark it in bold.
 The wheel scrolls long histories over the tree. Selection in this mock-up is
 local to the tree and leaves geometry and timeline state alone.
 

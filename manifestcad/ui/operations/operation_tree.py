@@ -2,6 +2,7 @@
 import tkinter as tk
 from tkinter import font
 
+from ..window.transparent_overlay import make_transparent
 from .hierarchy import operation_rows
 from .icons import draw_icon
 
@@ -9,11 +10,17 @@ from .icons import draw_icon
 class OperationTree(tk.Canvas):
     """Present the document history without moving the camera or editing the model."""
 
-    def __init__(self, parent, name, operations, cursor, *, background):
+    def __init__(self, parent, name, operations, cursor, *, viewport):
         super().__init__(
-            parent, background=background, borderwidth=0, highlightthickness=0,
-            takefocus=False, cursor="hand2",
+            parent, background="#eeecea", borderwidth=0, highlightthickness=0,
+            takefocus=False,
         )
+        # The background colour is a transparency key, close to the viewport for antialiasing.
+        make_transparent(self)
+        # A keyed window passes even clicks between letters to the viewport.
+        # Give the tree first refusal over its rows, using Tk's normal event chain.
+        viewport.bindtags((str(self), *viewport.bindtags()))
+        self._pressed = False
         self._label = font.Font(root=self, family="Segoe UI", size=10)
         self._heading = font.Font(root=self, family="Segoe UI", size=10, weight="bold")
         self._step = self._label.metrics("linespace") + 10
@@ -22,6 +29,8 @@ class OperationTree(tk.Canvas):
         self._selected = None
         self.set_operations(name, operations, cursor)
         self.bind("<ButtonPress-1>", self._click)
+        self.bind("<B1-Motion>", self._drag)
+        self.bind("<ButtonRelease-1>", self._release)
         self.bind("<Motion>", self._highlight)
         self.bind("<Leave>", self._leave)
         self.bind("<MouseWheel>", self._scroll)
@@ -46,6 +55,7 @@ class OperationTree(tk.Canvas):
     def toggle(self, event=None):
         """Show or hide only the overlay, keeping its expansion state."""
         if self.winfo_manager():
+            self._leave(event)
             self.place_forget()
         else:
             self.place(x=self._margin, y=self._margin)
@@ -60,6 +70,9 @@ class OperationTree(tk.Canvas):
         width = min(self._width, max(self._step, self.master.winfo_width() - 2 * self._margin))
         self.configure(width=width, height=height)
 
+    def _normal_colour(self, index):
+        return "#848b8c" if self._visible[index][4] else "#223336"
+
     def _draw(self):
         self.delete("all")
         self._hover = None
@@ -72,7 +85,7 @@ class OperationTree(tk.Canvas):
                 continue
             collapsed_depth = depth if op_id in self._collapsed else None
             self._visible.append(row)
-            face = self._heading if depth == 0 else self._label
+            face = self._heading if depth == 0 or op_id == self._selected else self._label
             self._width = max(self._width, (depth + 3) * self._step + face.measure(name))
 
         step = self._step
@@ -90,14 +103,15 @@ class OperationTree(tk.Canvas):
                 self.create_line(x - step, start, x - step, y, end, y, fill=guide)
             if op_id in self._branches:
                 self._chevron(x, y, op_id in self._collapsed)
-            fill = "#c6e5df" if op_id is not None and op_id == self._selected else ""
-            self.create_rectangle(x + step / 3, y - step / 2 + 1, self._width, y + step / 2 - 1,
-                                  fill=fill, outline="", tags=f"row{i}")
-            colour = "#848b8c" if inactive else "#223336"
+            selected = op_id is not None and op_id == self._selected
+            colour = self._normal_colour(i)
             draw_icon(self, x + step * 0.75, y, step * 0.68, kind,
                       colour if inactive else "#087769")
-            self.create_text(x + step * 1.35, y, anchor="w", text=name, fill=colour,
-                             font=self._heading if depth == 0 else self._label)
+            self.create_text(
+                x + step * 1.35, y, anchor="w", text=name, tags=f"label{i}",
+                fill="#005d54" if selected else colour,
+                font=self._heading if depth == 0 or selected else self._label,
+            )
 
         self.configure(scrollregion=(0, 0, self._width, len(self._visible) * step),
                        yscrollincrement=step)
@@ -112,37 +126,58 @@ class OperationTree(tk.Canvas):
         self.create_line(*points, width=2, fill="#48585a", capstyle=tk.ROUND, joinstyle=tk.ROUND)
 
     def _row_at(self, event):
-        index = int(self.canvasy(event.y) // self._step)
+        if not self.winfo_ismapped():
+            return None
+        x, y = event.x_root - self.winfo_rootx(), event.y_root - self.winfo_rooty()
+        if not (0 <= x < self.winfo_width() and 0 <= y < self.winfo_height()):
+            return None
+        index = int(self.canvasy(y) // self._step)
         return index if 0 <= index < len(self._visible) else None
 
     def _click(self, event):
         index = self._row_at(event)
-        if index is None:
+        if index is None or event.state & 1:  # Shift-drag still pans.
             return
+        self._pressed = True
         op_id, _, _, depth, _ = self._visible[index]
-        on_arrow = self.canvasx(event.x) < (depth + 1) * self._step
+        on_arrow = event.x_root - self.winfo_rootx() < (depth + 1) * self._step
         if op_id in self._branches and (depth == 0 or on_arrow):
             self._collapsed ^= {op_id}
         else:
             self._selected = op_id
         self._draw()
         self._highlight(event)
+        return "break"
+
+    def _drag(self, event):
+        if self._pressed:
+            return "break"
+
+    def _release(self, event):
+        if self._pressed:
+            self._pressed = False
+            return "break"
 
     def _leave(self, event):
         if self._hover is not None:
-            self.itemconfigure(f"row{self._hover}", fill="")
+            self.itemconfigure(f"label{self._hover}", fill=self._normal_colour(self._hover))
             self._hover = None
 
     def _highlight(self, event):
-        index = self._row_at(event)
-        if index == self._hover:
+        if event.state & 0x0700:  # Keep camera gestures routed to the viewport.
             return
-        self._leave(event)
-        if index is not None and self._visible[index][0] != self._selected:
-            self.itemconfigure(f"row{index}", fill="#dbe5e2")
-            self._hover = index
+        index = self._row_at(event)
+        if index != self._hover:
+            self._leave(event)
+            if index is not None and self._visible[index][0] != self._selected:
+                self.itemconfigure(f"label{index}", fill="#087769")
+                self._hover = index
+        if index is not None:
+            return "break"
 
     def _scroll(self, event):
+        if self._row_at(event) is None:
+            return
         self.yview_scroll(-int(event.delta / 120), "units")
         self._highlight(event)
         return "break"

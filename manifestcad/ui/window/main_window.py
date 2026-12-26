@@ -21,7 +21,7 @@ class MainWindow(tk.Tk):
 
         # A placed sibling sits over the native OCCT window without taking layout space.
         self.operation_tree = OperationTree(
-            self, name, operations, cursor, background="#eeecea",
+            self, name, operations, cursor, viewport=self.viewport,
         )
         self.operation_tree.toggle()
         self.bind("<Key-t>", self.operation_tree.toggle)

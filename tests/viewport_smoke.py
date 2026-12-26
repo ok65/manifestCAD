@@ -23,8 +23,12 @@ class ViewportTests(unittest.TestCase):
         def click_row(index):
             step = tree.winfo_height() // len(labels())
             x, y = 3 * step // 2, index * step + step // 2
-            tree.event_generate("<ButtonPress-1>", x=x, y=y)
-            tree.event_generate("<ButtonRelease-1>", x=x, y=y)
+            # Transparent areas pass native pointer events to the viewport.
+            x += tree.winfo_x()
+            y += tree.winfo_y()
+            frame.event_generate("<Motion>", x=x, y=y)
+            frame.event_generate("<ButtonPress-1>", x=x, y=y)
+            frame.event_generate("<ButtonRelease-1>", x=x, y=y)
             root.update()
 
         self.assertTrue(tree.winfo_ismapped())
@@ -43,6 +47,7 @@ class ViewportTests(unittest.TestCase):
             self.assertEqual(frame.winfo_width(), root.winfo_width())
         self.assertEqual(labels(), ["Drilled cube", "Base", "Cut hole"])
         click_row(2)
+        click_row(3)
         self.assertEqual(labels()[-1], "Hole profile")
         self.assertEqual(frame.selection.selected, ())
         self.assertEqual(camera(), before)
