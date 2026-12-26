@@ -5,7 +5,7 @@ from ...model_3d.selection.measurements import inspect_options
 from ..selection.selection_state import SelectionState
 
 
-def viewport_commands(frame, selection: SelectionState, tree, sketch_options, units: str):
+def viewport_commands(frame, selection: SelectionState, tree, create_sketch, units: str):
     """Target hover for direct actions and the current selection for measurements."""
     from OCP.V3d import V3d_Zpos
 
@@ -14,14 +14,15 @@ def viewport_commands(frame, selection: SelectionState, tree, sketch_options, un
     groups = {}
     if target and target.kind == "face" and target.shape.is_planar:
         view = {"Normal to": partial(frame.camera.normal_to, target.shape)}
-        sketches = sketch_options(target.shape)
-        if sketches:
-            groups["Sketch"] = sketches
     else:
         view = {"Top": partial(frame.camera.snap_to, V3d_Zpos)}
     groups["View"] = {**view, "Fit": frame.fit, "Isometric": frame.camera.isometric}
 
-    if "Sketch" not in groups:
+    # A selected face stays the sketch target even over a different part of the body.
+    support = hovered if not selected else (selected[0] if len(selected) == 1 else None)
+    if support and support.kind == "face" and support.shape.is_planar:
+        groups["Sketch"] = {"Coincident": partial(create_sketch, support), "Offset": None}
+    else:
         label = "Hide tree" if tree.winfo_manager() else "Show tree"
         groups["Tree"] = {label: tree.toggle}
 

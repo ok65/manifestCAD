@@ -20,7 +20,25 @@ def draw_icon(canvas, label, x, y, colour, scale):
         canvas.create_oval(*points(cx - radius, cy - radius, cx + radius, cy + radius),
                            outline=colour, width=width)
 
-    if label == "Sketch":
+    if label == "Shapes":
+        line(-9, -8, 2, -8, 2, 3, -9, 3, -9, -8)
+        circle(4, 4, 6)
+    elif label == "Circle":
+        circle(0, 0, 9)
+        line(-2, 0, 2, 0)
+        line(0, -2, 0, 2)
+    elif label == "Finish":
+        line(-9, 0, -3, 7, 9, -7)
+    elif label == "Coincident":
+        circle(0, 0, 4)
+        for side in (-1, 1):
+            line(0, side * 4, 0, side * 10)
+            line(side * 4, 0, side * 10, 0)
+    elif label == "Offset":
+        line(-10, 3, -3, -8, 8, -8)
+        line(-5, 9, 2, -2, 10, -2)
+        line(6, 9, 6, 0, arrow="last")
+    elif label == "Sketch":
         draw_operation_icon(canvas, x, y, 22 * scale, "sketch", colour)
     elif label in ("View", "Isometric", "Top"):
         draw_operation_icon(canvas, x, y, 22 * scale, "box", colour)

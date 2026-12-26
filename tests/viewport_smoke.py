@@ -68,7 +68,6 @@ class ViewportTests(unittest.TestCase):
         from pathlib import Path
 
         from app import create_window
-        from manifestcad.ui.operations.operation_editor import OperationEditor
 
         root, frame = create_window(Path(__file__).resolve().parents[1] / "examples" / "l_bracket.json")
         self.addCleanup(root.destroy)
@@ -121,11 +120,12 @@ class ViewportTests(unittest.TestCase):
         self.assertEqual(frame.selection.selected, (start,))
 
         press(upright)
-        move(0, -145, release=True)
-        editor, = [w for w in root.winfo_children() if isinstance(w, OperationEditor)]
-        self.assertEqual(editor.name.get(), root.session.model.operations[4]["name"])
-        editor.destroy()
-        root.update()
+        move(0, -80)
+        self.assertIn("Coincident", labels())
+        self.assertIn("Offset", labels())
+        move(60, -145, release=True)
+        self.assertFalse(root.sketch.active)
+        self.assertEqual(frame.selection.selected, (start,))
 
         # Release directly after a fast drag, with no intervening motion events.
         press(upright)
@@ -155,6 +155,87 @@ class ViewportTests(unittest.TestCase):
         root.update()
         self.assertFalse(menu.winfo_ismapped())
         self.assertTrue(root.operation_tree.winfo_ismapped())
+
+    def test_circle_on_selected_face_and_tree_reentry(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from app import create_window
+
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "part.json"
+        example = Path(__file__).resolve().parents[1] / "examples" / "l_bracket.json"
+        path.write_bytes(example.read_bytes())
+        root, frame = create_window(path)
+        self.addCleanup(root.destroy)
+        frame.focus_force()
+        root.update()
+
+        def click(point):
+            for gesture in ("<ButtonPress-1>", "<ButtonRelease-1>"):
+                frame.event_generate(gesture, x=point[0], y=point[1])
+            root.update()
+
+        def command(point, dx, dy):
+            frame.event_generate("<ButtonPress-3>", x=point[0], y=point[1])
+            root.update()
+            menu = frame.menu
+            x = menu.winfo_x() + menu.winfo_width() // 2 + round(dx * menu._scale)
+            y = menu.winfo_y() + menu.winfo_height() // 2 + round(dy * menu._scale)
+            frame.event_generate("<ButtonRelease-3>", x=x, y=y)
+            root.update()
+
+        def saved():
+            return json.loads(path.read_bytes())["operations"][-1]
+
+        view = frame.view
+        orientation = view.Proj()
+        click(view.Convert(6., 20., 36.))
+        command(view.Convert(40., 20., 6.), -58, -140)
+        self.assertTrue(root.sketch.active)
+        self.assertAlmostEqual(view.Proj()[0], 1)
+        self.assertEqual(saved()["parameters"]["geometry"], [])
+        self.assertEqual(saved()["parameters"]["plane"]["type"], "coincident")
+        centre = view.Convert(6., 20., 32.)
+        command(centre, 145, 0)
+        frame.event_generate("<Motion>", x=centre[0]+36, y=centre[1])
+        root.update()
+        self.assertTrue(root.sketch.find_withtag("preview"))
+        self.assertEqual(saved()["parameters"]["geometry"], [])
+        click(view.Convert(6., 23., 32.))
+        circle, = saved()["parameters"]["geometry"]
+        self.assertEqual(circle["constraint"], "default")
+        self.assertAlmostEqual(circle["centre"][0], 20, delta=0.12)
+        self.assertAlmostEqual(circle["centre"][1], 32, delta=0.12)
+        self.assertAlmostEqual(circle["radius"], 3, delta=0.12)
+        command(centre, 145, 0)
+        frame.event_generate("<Escape>")
+        self.assertTrue(root.sketch.active)
+        self.assertIsNone(root.sketch.centre)
+        command(centre, 0, -145)
+        self.assertFalse(root.sketch.active)
+        for a, b in zip(view.Proj(), orientation):
+            self.assertAlmostEqual(a, b)
+
+        frame.event_generate("<F5>")
+        root.update()
+        tree = root.operation_tree
+        label, = [i for i in tree.find_all() if tree.type(i) == "text"
+                  and tree.itemcget(i, "text") == saved()["name"]]
+        x, y = tree.coords(label)
+        for _ in range(2):
+            click((tree.winfo_x() + round(x) + 5, tree.winfo_y() + round(y)))
+        self.assertEqual(root.sketch.operation_id, saved()["id"])
+        self.assertAlmostEqual(view.Proj()[0], 1)
+        centre = view.Convert(6., 20., 20.)
+        command(centre, 145, 0)
+        click(view.Convert(6., 22., 20.))
+        self.assertEqual(saved()["parameters"]["geometry"][0], circle)
+        self.assertEqual(len(saved()["parameters"]["geometry"]), 2)
+        frame.event_generate("<Escape>")
+        self.assertFalse(root.sketch.active)
 
     def test_bracket_tree_edit(self):
         import json
@@ -188,6 +269,9 @@ class ViewportTests(unittest.TestCase):
             frame.event_generate("<ButtonPress-1>", x=x, y=y)
             frame.event_generate("<ButtonRelease-1>", x=x, y=y)
             root.update()
+        self.assertTrue(root.sketch.active)
+        frame.event_generate("<F2>")
+        root.update()
         editor, = [w for w in root.winfo_children() if isinstance(w, OperationEditor)]
         editor.name.set("M8 pattern")
         params = json.loads(editor.parameters.get("1.0", "end-1c"))

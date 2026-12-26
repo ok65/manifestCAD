@@ -62,6 +62,18 @@ class OperationTree(tk.Canvas):
             self._selected = None
         self._draw()
 
+    def select_operation(self, op_id):
+        """Mark the sketch currently being drawn, including newly appended rows."""
+        self._selected = op_id
+        self._collapsed.discard(None)
+        self._draw()
+        for i, (key, *_) in enumerate(self._visible):
+            if key == op_id:
+                y = i * self._step
+                if y < self.canvasy(0) or y + self._step > self.canvasy(self.winfo_height()):
+                    self.yview_moveto(i / len(self._visible))
+                break
+
     def toggle(self, event=None):
         """Show or hide only the overlay, keeping its expansion state."""
         if self.winfo_manager():

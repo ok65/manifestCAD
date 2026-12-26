@@ -8,7 +8,7 @@ from ..window.transparent_overlay import make_transparent
 from .icons import draw_icon
 
 # Clockwise angles in screen coordinates. Keep these directions stable across contexts.
-DIRECTIONS = {"Sketch": -90, "Tree": -90, "View": 0, "Select": 90, "Inspect": 180}
+DIRECTIONS = {"Sketch": -90, "Tree": -90, "View": 0, "Shapes": 0, "Select": 90, "Inspect": 180}
 CENTRE, INNER, OUTER = 27, 102, 190
 
 
@@ -23,7 +23,8 @@ def hit_test(dx, dy, groups):
         if offset < 90:
             if radius <= INNER:
                 return group, None
-            return group, list(commands)[int(offset * len(commands) / 90)]
+            label = list(commands)[int(offset * len(commands) / 90)]
+            return group, label if commands[label] is not None else None
     return None, None
 
 
@@ -37,6 +38,7 @@ class RadialMenu(tk.Canvas):
         self._viewport = viewport
         self._commands = commands
         self._groups = {}
+        self._origin = None
         self._timer = None
         self._active = (None, None)
         self._font = font.Font(root=self, family="Segoe UI", size=-13, weight="bold")
@@ -50,6 +52,11 @@ class RadialMenu(tk.Canvas):
     @property
     def active(self):
         return bool(self._groups)
+
+    @property
+    def press_point(self) -> tuple[int, int] | None:
+        """Original viewport coordinates of the last press, retained after release."""
+        return self._origin
 
     def open(self, x: int, y: int, selection: SelectionState):
         """Resolve commands just once. Dragging across geometry cannot retarget them."""
@@ -126,12 +133,13 @@ class RadialMenu(tk.Canvas):
             span = 90 / len(commands)
             for index, name in enumerate(commands):
                 angle = DIRECTIONS[group] - 45 + (index + 0.5) * span
-                icon = group if group in ("Sketch", "Tree") else name
-                self._sector(INNER, OUTER, angle, span, name, name == leaf, icon=icon)
+                icon = "Tree" if group == "Tree" else name
+                self._sector(INNER, OUTER, angle, span, name, name == leaf,
+                             icon=icon, enabled=commands[name] is not None)
         r, size = self._radius, 5 * self._scale
         self.create_oval(r-size, r-size, r+size, r+size, outline="", fill="#00bda9")
 
-    def _sector(self, inner, outer, angle, span, label, active, icon=None):
+    def _sector(self, inner, outer, angle, span, label, active, icon=None, enabled=True):
         def point(radius, degrees):
             radians = math.radians(degrees)
             return (self._radius + radius * self._scale * math.cos(radians),
@@ -141,9 +149,14 @@ class RadialMenu(tk.Canvas):
         angles = [angle - span / 2 + i * span / steps for i in range(steps + 1)]
         polygon = [point(outer, a) for a in angles] + [point(inner, a) for a in reversed(angles)]
         fill = "#142f40"
-        if active:
+        if not enabled:
+            fill = "#344550"
+            ink = "#a4afb6"
+        elif active:
             fill = "#00675f" if inner == CENTRE else "#00c9b1"
-        ink = "#062f33" if active and inner == INNER else "white"
+            ink = "white" if inner == CENTRE else "#062f33"
+        else:
+            ink = "white"
         self.create_polygon(polygon, fill=fill, outline="#f7f9f9", width=2)
         x, y = point((inner + outer) / 2, angle)
         draw_icon(self, icon or label, x, y - 10 * self._scale, ink, self._scale)

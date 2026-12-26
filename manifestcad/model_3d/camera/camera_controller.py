@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from build123d import Face
+    from build123d import Face, Plane
     from OCP.V3d import V3d_TypeOfOrientation, V3d_View
 
 
@@ -80,3 +80,14 @@ class CameraController:
         self.view.ZFitAll()
         self.view.Redraw()
         return True
+
+    def frame_sketch(self, plane: Plane, face: Face | None = None) -> None:
+        """Give a sketch its own upright XY view, framing its support when available."""
+        self.view.SetProj(*plane.z_dir)
+        self.view.SetUp(*plane.y_dir)
+        if face is not None:
+            self.view.FitAll(face.bounding_box().wrapped, 0.15, False)
+        else:
+            self.view.FitAll(0.15, False)
+        self.view.ZFitAll()
+        self.view.Redraw()

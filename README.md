@@ -49,7 +49,9 @@ To open your own document, pass its JSON path, for example `python app.py "my pa
 | F | Fit the part to the window |
 | N | Look straight at the selected planar face, centred at the current zoom |
 | T | Hide or show the operation tree without moving the camera |
-| Double-click an operation label | Edit its name, enabled state and JSON parameters |
+| Double-click an active sketch | Enter drawing mode on its saved plane |
+| Double-click another operation | Edit its name, enabled state and JSON parameters |
+| F2 | Open the JSON editor for the active sketch or selected operation |
 | F5 | Reload the open file and rebuild the model |
 
 The radial menu remembers the geometry under the pointer when you press. Drag
@@ -68,16 +70,33 @@ nonparallel flat faces give the smaller angle between their planes. Other pairs
 give minimum distance. Select one or two items to measure.
 
 **View → Normal to** targets the hovered flat face. Over empty space, a single
-selection supplies the target. **Sketch** opens the existing JSON editor for
-sketch planes parallel to the target face. For ambiguous names or more than
-three matches, use the tree.
+selection supplies the target. A selected planar face takes priority for **Sketch**.
+With no selection, the wheel uses the flat face under the pointer.
+
+### Draw circles on a face
+
+1. Click a flat face. Hold the right button, drag up through **Sketch**, then
+   slightly left into **Coincident** and release. **Offset** is disabled.
+   The app saves an empty sketch and fits the face squarely into view.
+2. Press the right button at the intended centre. Drag right through
+   **Shapes** to **Circle** and release. The centre stays at the original press.
+3. Move to preview the radius and left-click to save. Repeat to add more circles.
+   The wheel zooms and middle-drag pans while you draw.
+4. **Escape** dismisses the menu, cancels a pending circle or exits the sketch,
+   in that order. **Sketch → Finish** also returns to the previous camera.
+   Placed circles are already saved. Double-click a sketch in the tree to resume.
+
+Unused sketches appear as blue outlines. Double-click a nested sketch to edit
+the profile used by an extrusion. Each click that places a circle rebuilds the
+active history before autosaving. An invalid edit leaves the last saved sketch intact.
 
 The upper-left tree floats over the model and shows the document's full history. Click the part name or
 a chevron to fold a branch. Click a label to mark it in bold.
 Scroll over the tree to browse long histories.
 
 Try `python app.py examples/l_bracket.json` for an L bracket with four mounting
-holes on each leg. Double-click **Upright pattern** to inspect its four circles.
+holes on each leg. Double-click a hole pattern to draw in it, or
+select it and press **F2** to inspect its parameters.
 **Save & rebuild** (Ctrl+Enter) regenerates the active history and writes to the
 open JSON file. Use a copy to experiment. Escape cancels the edit.
 
@@ -226,7 +245,14 @@ in any order or direction with a tolerance of 0.000001 mm. Give entities unique
 string IDs within a sketch and keep them when editing dimensions. Legacy entities
 may omit IDs. Any entity can be marked `"construction": true`.
 
-Every sketch needs at least one closed modelling loop. The first boundary fills,
+A coincident plane stores the earlier solid feature ID, origin, normal and local X
+direction. Rebuilding checks for a planar face with that orientation and plane
+position on the earlier result. Moving that plane requires reattaching the sketch.
+A drawn circle stores its local `centre`, `radius` and `"constraint": "default"`.
+The coordinates set its placement directly.
+
+An empty sketch has `"geometry": []`. Extrusion requires a closed modelling loop.
+The first boundary fills,
 the next nested boundary leaves a hole, and the third creates an island.
 Open, touching, crossing or self-intersecting boundaries fail the build.
 The document stores constraints. The generator rejects nonempty constraint lists
@@ -241,6 +267,5 @@ the plane normal. Use `"direction": "reverse"` to go the other way. A cut uses
 discs together and subtract once. Each operation must leave exactly one connected
 solid, so a first additive extrusion of disconnected discs fails.
 
-This headless backend supports fixed depths and the original box and sketch plane
-references described above. Arbitrary face references, parameter expressions,
-interactive drawing and persistent face references are later work.
+The backend supports fixed extrusion depths. Parameter expressions and tracking
+a specific face through topology changes are future work.

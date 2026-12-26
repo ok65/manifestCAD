@@ -41,7 +41,7 @@ class TkViewport(tk.Frame):
         self.bind("<B1-Motion>", self._drag_left)
         self.bind("<ButtonRelease-1>", self._release_left)
         self.bind("<ButtonPress-2>", self._start_pan)
-        self.bind("<B2-Motion>", self._pan)
+        self.bind("<B2-Motion>", self.pan_drag)
         self.bind("<ButtonRelease-2>", self._end_pan)
         self.bind("<MouseWheel>", self._zoom)
         self.bind("<Key-f>", lambda event: self.fit())
@@ -52,7 +52,7 @@ class TkViewport(tk.Frame):
         """Read the current transient hover and selection from the viewport."""
         return read_selection(self.context, self._solid_id)
 
-    def display(self, result: BuildResult, *, fit: bool = True):
+    def display(self, result: BuildResult, *, fit: bool = True, visible_profiles=()):
         from OCP.AIS import AIS_Shape
         from OCP.TopAbs import TopAbs_FACE
 
@@ -69,13 +69,29 @@ class TkViewport(tk.Frame):
             shape = shaded_shape(result.solid)
             self.context.Display(shape, 1, AIS_Shape.SelectionMode_s(TopAbs_FACE), False)
             enable_picking(self.context, shape, result.solid)
-        if fit and result.solid is not None:
+        for operation_id in visible_profiles:
+            self.show_profile(result.profiles[operation_id])
+        if fit and (result.solid is not None or visible_profiles):
             self.fit()
         else:
             self.view.ZFitAll()
             self.view.Redraw()
         if had_selection:
             self.event_generate("<<SelectionChanged>>")
+
+    def show_profile(self, profile, *, editing=False):
+        """Show exact sketch wireframes without adding them to solid picking."""
+        from OCP.AIS import AIS_Shape
+        from OCP.Graphic3d import Graphic3d_ZLayerId_Topmost
+        from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
+
+        for face in profile.faces:
+            lines = AIS_Shape(face.wrapped)
+            lines.SetColor(Quantity_Color(0.01, 0.08, 0.52, Quantity_TOC_RGB))
+            lines.SetWidth(2.0)
+            if editing:
+                lines.SetZLayer(Graphic3d_ZLayerId_Topmost)
+            self.context.Display(lines, 0, -1, False)
 
     def fit(self):
         self.camera.fit()
@@ -121,7 +137,7 @@ class TkViewport(tk.Frame):
     def _drag_left(self, event):
         # Keep the press-time gesture even if Shift changes during the drag.
         if self._pan_start is not None:
-            self._pan(event)
+            self.pan_drag(event)
             return
         if self._left_press is not None:
             x, y, _ = self._left_press
@@ -168,12 +184,14 @@ class TkViewport(tk.Frame):
         self.context.ClearDetected(True)
         self._pan_start = (event.x, event.y)
 
-    def _pan(self, event):
+    def pan_drag(self, event):
+        """Apply a pan only when a pan gesture started, including in drawing mode."""
         if self._pan_start is None:
-            return
+            return False
         x, y = self._pan_start
         self.camera.pan(event.x - x, event.y - y)
         self._pan_start = (event.x, event.y)
+        return True
 
     def _end_pan(self, event):
         self._pan_start = None
