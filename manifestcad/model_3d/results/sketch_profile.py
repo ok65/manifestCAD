@@ -11,3 +11,4 @@ class SketchProfile:
     plane: Any
     faces: tuple[Any, ...]
     open_edges: tuple["Edge", ...] = ()
+    solved_geometry: list[dict] | None = None

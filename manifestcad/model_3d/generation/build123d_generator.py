@@ -45,7 +45,7 @@ class Build123dGenerator:
                     references[op_id, "face_top"] = top
                 elif kind == "sketch":
                     plane = resolve_plane(p["plane"], references, supports)
-                    profiles[op_id] = build_profile(p, plane)
+                    profiles[op_id] = build_profile(p, plane, solid, solid_id)
                     continue
                 elif kind == "extrude":
                     solid = extrude_profile(p, profiles, solid)
@@ -60,5 +60,6 @@ class Build123dGenerator:
                         (face.center(), face.normal_at()) for face in solid.faces() if face.is_planar
                     ]
             except Exception as exc:
-                raise GeometryError(f"{op['name']} ({op_id}): {exc}") from exc
+                label = op["name"] if kind == "extrude" else f"{op['name']} ({op_id})"
+                raise GeometryError(f"{label}: {exc}") from exc
         return BuildResult(solid, solid_id, profiles, references)

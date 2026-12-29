@@ -27,8 +27,22 @@ def draw_icon(canvas, label, x, y, colour, scale):
         line(-8, 8, 8, -8)
         circle(-8, 8, 2)
         circle(8, -8, 2)
+    elif label == "Fillet":
+        line(-9, 9, -9, 1)
+        canvas.create_arc(*points(-9, -9, 11, 11), start=90, extent=90,
+                          style="arc", outline=colour, width=width)
+        line(1, -9, 9, -9)
+    elif label == "Arc":
+        canvas.create_arc(*points(-10, -6, 10, 14), start=0, extent=180,
+                          style="arc", outline=colour, width=width)
+        for dx in (-9, 0, 9):
+            circle(dx, 4, 1.5)
     elif label == "Square":
         canvas.create_rectangle(*points(-9, -9, 9, 9), outline=colour, width=width)
+    elif label == "Rectangle":
+        canvas.create_rectangle(*points(-10, -6, 10, 6), outline=colour, width=width)
+    elif label == "Polygon":
+        line(-10, 0, -5, -9, 5, -9, 10, 0, 5, 9, -5, 9, -10, 0)
     elif label == "Circle":
         circle(0, 0, 9)
         line(-2, 0, 2, 0)
@@ -52,12 +66,25 @@ def draw_icon(canvas, label, x, y, colour, scale):
         line(-10, 3, -3, -8, 8, -8)
         line(-5, 9, 2, -2, 10, -2)
         line(6, 9, 6, 0, arrow="last")
+    elif label in ("Feature", "Extrude", "Cut"):
+        draw_operation_icon(canvas, x, y, 22 * scale, label.lower(), colour)
+        if label == "Feature":
+            line(0, -3, 0, -12, arrow="last")
     elif label == "Sketch":
         draw_operation_icon(canvas, x, y, 22 * scale, "sketch", colour)
-    elif label in ("View", "Isometric", "Top"):
-        draw_operation_icon(canvas, x, y, 22 * scale, "box", colour)
-        if label == "Top":
-            line(-3, -5, 0, -6, 3, -5, 0, -4, -3, -5)
+    elif label == "Camera":
+        line(-10, -5, -5, -5, -3, -8, 3, -8, 5, -5, 10, -5, 10, 8, -10, 8, -10, -5)
+        circle(0, 1, 4)
+    elif label == "View":
+        line(-10, 0, -5, -5, 0, -6, 5, -5, 10, 0, 5, 5, 0, 6, -5, 5, -10, 0)
+        circle(0, 0, 3)
+    elif label in ("Isometric", "View Shaded", "View Wireframe", "View Partial", "View Line"):
+        kind = "part" if label == "View Shaded" else "box"
+        draw_operation_icon(canvas, x, y, 22 * scale, kind, colour)
+        if label in ("View Wireframe", "View Partial"):
+            dash = (2, 2) if label == "View Partial" else ()
+            for ex, ey in ((0, -10), (-9, 5), (9, 5)):
+                canvas.create_line(*points(0, 0, ex, ey), fill=colour, width=width, dash=dash)
     elif label == "Measure":
         line(-9, -9, -9, 5, -6, 8, -6, -3, 9, -3, 9, -6, -6, -6, -6, -9, -9, -9)
         line(2, -9, 5, -9, 5, 5, 2, 8, 2, -9)

@@ -16,4 +16,4 @@ include = ["manifestcad*"]
 "manifestcad.ui.viewport" = ["assets/3DBenchy.stl", "assets/3DBenchy.txt"]
 
 [project.optional-dependencies]
-geometry = ["build123d==0.10.0"]
+geometry = ["build123d==0.10.0", "numpy", "scipy"]

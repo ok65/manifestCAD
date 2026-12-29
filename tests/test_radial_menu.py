@@ -4,10 +4,27 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from manifestcad.ui import theme
+from manifestcad.ui.radial.commands import viewport_commands
 from manifestcad.ui.radial.radial_menu import RadialMenu, hit_test
+from manifestcad.ui.selection.selection_state import SelectionState
+
+
+TOOLS = {"Line": -65, "Arc": -39, "Circle": -13, "Square": 13, "Rectangle": 39, "Polygon": 65}
 
 
 class HitTestTests(unittest.TestCase):
+    def test_wider_shape_fan_preserves_inner_sectors_and_finish(self):
+        groups = {"Shapes": dict.fromkeys(TOOLS, Mock()), "Sketch": {"Finish": Mock()}}
+        self.assertEqual(hit_test(60, 0, groups), ("Shapes", None))
+        self.assertEqual(hit_test(30, -60, groups), ("Sketch", None))
+        self.assertEqual(hit_test(0, -146, groups), ("Sketch", "Finish"))
+        for name, degrees in TOOLS.items():
+            for delta in (-11, 0, 11):
+                angle = math.radians(degrees + delta)
+                self.assertEqual(hit_test(146 * math.cos(angle), 146 * math.sin(angle), groups),
+                                 ("Shapes", name))
+
     def test_only_opted_in_commands_extend_beyond_the_second_ring(self):
         circle = Mock()
         circle.choices = {"Centred": Mock(), "Corner to corner": Mock()}
@@ -63,6 +80,39 @@ class RadialMenuTests(unittest.TestCase):
                 self.menu._release(event)
                 self.commands["Shapes"][label].assert_called_once_with()
 
+    def open_six_tools(self):
+        shapes = {name: Mock() for name in TOOLS}
+        for name in ("Square", "Circle", "Rectangle"):
+            shapes[name].choices = {"Centred": Mock(), "Corner to corner": Mock()}
+        self.commands = {"Shapes": shapes, "Sketch": {"Finish": Mock()}}
+        self.menu.open(400, 400, None)
+        return shapes
+
+    def test_six_shapes_have_full_labels_and_distinct_release_targets(self):
+        for name, angle in TOOLS.items():
+            with self.subTest(name=name):
+                shapes = self.open_six_tools()
+                event = self.point(146, angle)
+                self.menu._drag(event)
+                self.assertEqual(self.menu._active, ("Shapes", name))
+                self.assertTrue(TOOLS.keys() <= self.labels().keys())
+                self.menu._release(event)
+                shapes[name].assert_called_once_with()
+
+    def test_six_tool_fan_shows_and_selects_both_modes_per_box_or_circle(self):
+        for name in ("Square", "Circle", "Rectangle"):
+            for mode, offset in (("Centred", -6.5), ("Corner to corner", 6.5)):
+                with self.subTest(name=name, mode=mode):
+                    shapes = self.open_six_tools()
+                    self.menu._drag(self.point(146, TOOLS[name]))
+                    self.assertIn(mode, self.labels())
+                    event = self.point(237, TOOLS[name] + offset)
+                    self.menu._drag(event)
+                    self.assertEqual(self.labels()[mode], theme.INK)
+                    self.menu._release(event)
+                    shapes[name].choices[mode].assert_called_once_with()
+                    shapes[name].assert_not_called()
+
     def test_dragging_above_and_below_each_shape_selects_its_own_mode(self):
         for label, angle in (("Circle", 0), ("Square", 30)):
             for mode, offset in (("Centred", -7.5), ("Corner to corner", 7.5)):
@@ -71,12 +121,42 @@ class RadialMenuTests(unittest.TestCase):
                     self.menu._drag(self.point(145, angle))
                     event = self.point(237, angle + offset)
                     self.menu._drag(event)
-                    self.assertEqual(self.labels()[mode], "#062f33")
+                    self.assertEqual(self.labels()[mode], theme.INK)
                     self.menu._release(event)
                     action = self.commands["Shapes"][label]
                     action.choices[mode].assert_called_once_with()
                     action.assert_not_called()
                     self.assertFalse(self.menu.active)
+
+    def test_camera_view_fills_the_outer_fan_with_and_without_a_face(self):
+        frame = self.menu._viewport
+        frame.view_mode = "shaded"
+        frame.set_view_mode = Mock()
+        frame.select_owner = Mock()
+        frame.camera = Mock()
+        frame.fit = Mock()
+        frame.measurements = Mock(active=False)
+        face = SimpleNamespace(kind="face", shape=SimpleNamespace(is_planar=True, area=1))
+        modes = ("Shaded", "Wireframe", "Partial", "Line")
+        for target, direction in ((None, 0), (face, 11.25)):
+            self.commands = viewport_commands(frame, SelectionState(hovered=target), Mock(), Mock(), "mm")
+            self.menu.open(400, 400, None)
+            self.menu._release(self.point(145, direction))
+            frame.set_view_mode.assert_not_called()
+            for mode, angle in zip(modes, (-33.75, -11.25, 11.25, 33.75)):
+                with self.subTest(mode=mode, target=target):
+                    self.menu.open(400, 400, None)
+                    self.assertIn("Camera", self.labels())
+                    self.menu._drag(self.point(145, direction))
+                    self.assertNotIn("Top", self.labels())
+                    self.assertEqual("Normal to" in self.labels(), target is not None)
+                    self.assertTrue(set(modes) <= self.labels().keys())
+                    event = self.point(237, angle)
+                    self.menu._drag(event)
+                    self.assertEqual(self.menu._active, ("Camera", "View", mode))
+                    self.menu._release(event)
+                    frame.set_view_mode.assert_called_once_with(mode.lower())
+                    frame.set_view_mode.reset_mock()
 
     def test_fast_release_can_reach_a_choice(self):
         self.open_shapes()
@@ -107,7 +187,7 @@ class RadialMenuTests(unittest.TestCase):
         self.circle.choices["Centred"] = None
         event = self.point(237, -7)
         self.menu._drag(event)
-        self.assertEqual(self.labels()["Centred"], "#a4afb6")
+        self.assertEqual(self.labels()["Centred"], theme.MUTED)
         self.menu._release(event)
         self.circle.assert_not_called()
 
@@ -130,8 +210,8 @@ class RadialMenuTests(unittest.TestCase):
         event = SimpleNamespace(x=400 + 50 * self.menu._scale, y=400 - 130 * self.menu._scale)
         self.menu._drag(event)
         labels = self.labels()
-        self.assertEqual(labels["Coincident"], "white")
-        self.assertEqual(labels["Offset"], "#a4afb6")
+        self.assertEqual(labels["Coincident"], theme.TEXT)
+        self.assertEqual(labels["Offset"], theme.MUTED)
         self.assertEqual(self.menu._active, ("Sketch", None))
         self.menu._release(event)
         action.assert_not_called()

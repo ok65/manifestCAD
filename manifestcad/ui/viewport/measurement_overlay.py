@@ -1,5 +1,7 @@
 """World-space CAD dimensions. OCCT handles projection, orbit and zoom."""
 from ...model_3d.selection.measurements import dimension_path
+from ..theme import INK, MINT
+from .appearance import occt_color, overlay_shape
 
 
 class MeasurementOverlay:
@@ -23,9 +25,7 @@ class MeasurementOverlay:
 
     def show(self, command, text, picks):
         from build123d import Compound, Edge, Plane, Solid, Vector
-        from OCP.AIS import AIS_Shape
-        from OCP.Graphic3d import Graphic3d_ZLayerId_Topmost
-        from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
+        from OCP.Graphic3d import Graphic3d_ZLayerId_Topmost, Graphic3d_ZLayerId_TopOSD
 
         curve, guides, anchor = dimension_path(command, picks)
         # Size arrowheads once in model units. The entire dimension then moves
@@ -56,17 +56,18 @@ class MeasurementOverlay:
             heads.append(Solid.make_cone(0, size * 0.42, size,
                                          Plane(origin=anchor, z_dir=end - anchor)))
 
-        ink = Quantity_Color(0.98, 0.20, 0.015, Quantity_TOC_RGB)
-        wire = AIS_Shape(Compound(lines).wrapped)
+        ink = occt_color(MINT)
+        wire = overlay_shape(Compound(lines))
         wire.SetColor(ink)
         wire.SetWidth(2.6)
-        arrows = AIS_Shape(Compound(heads).wrapped)
+        arrows = overlay_shape(Compound(heads))
         arrows.SetColor(ink)
         label = self._label(end, text, left)
         for item, mode in ((wire, 0), (arrows, 1), (label, 0)):
             # Exclude dimensions from Fit All, selection and body depth testing.
             item.SetInfiniteState(True)
-            item.SetZLayer(Graphic3d_ZLayerId_Topmost)
+            # Draw the text and its backing after hover highlights, without depth testing.
+            item.SetZLayer(Graphic3d_ZLayerId_TopOSD if item is label else Graphic3d_ZLayerId_Topmost)
             self.context.Display(item, mode, -1, False)
             self._items.append(item)
         self.view.Redraw()
@@ -76,7 +77,6 @@ class MeasurementOverlay:
         from OCP.AIS import AIS_TextLabel
         from OCP.Aspect import Aspect_TODT_SUBTITLE
         from OCP.Graphic3d import Graphic3d_HTA_LEFT, Graphic3d_HTA_RIGHT, Graphic3d_VTA_CENTER
-        from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
         from OCP.TCollection import TCollection_ExtendedString
         from OCP.gp import gp_Pnt
 
@@ -89,6 +89,6 @@ class MeasurementOverlay:
         label.SetHeight(15)
         label.SetFont("Segoe UI")
         label.SetDisplayType(Aspect_TODT_SUBTITLE)
-        label.SetColor(Quantity_Color(1, 1, 1, Quantity_TOC_RGB))
-        label.SetColorSubTitle(Quantity_Color(0.01, 0.04, 0.06, Quantity_TOC_RGB))
+        label.SetColor(occt_color(MINT))
+        label.SetColorSubTitle(occt_color(INK))
         return label

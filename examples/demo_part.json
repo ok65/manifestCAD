@@ -55,9 +55,506 @@
         "depth": 10,
         "direction": "reverse"
       }
+    },
+    {
+      "id": "db49ca3384c24d5f9f029f80b1181ba4",
+      "name": "Sketch 1",
+      "type": "sketch",
+      "enabled": true,
+      "parameters": {
+        "plane": {
+          "type": "coincident",
+          "feature": "cut",
+          "origin": [
+            0.0,
+            0.0,
+            10.0
+          ],
+          "normal": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        "geometry": [
+          {
+            "id": "2fa771b221ca4946ab3b2d654df0cb15",
+            "type": "circle",
+            "centre": [
+              3.3708333333333336,
+              9.23263888888889
+            ],
+            "radius": 0.6519328160208987,
+            "constraint": "default"
+          },
+          {
+            "id": "6aa4780f60414cf2a632d2bfdc0d454c",
+            "type": "circle",
+            "centre": [
+              7.252083333333333,
+              7.571527777777778
+            ],
+            "radius": 0.4300652450142142,
+            "constraint": "default"
+          },
+          {
+            "id": "9996fb07ba554666943d137b09351f53",
+            "type": "circle",
+            "centre": [
+              1.7097222222222221,
+              2.3166666666666664
+            ],
+            "radius": 0.8319366188650689,
+            "constraint": "default"
+          },
+          {
+            "type": "line",
+            "start": [
+              4.156015624999999,
+              1.2778402777777762
+            ],
+            "end": [
+              7.5980446105072454,
+              0.7222847222222208
+            ],
+            "id": "cbc4719ffa514ca38fbd523861ea38ad",
+            "constraint": "default"
+          },
+          {
+            "type": "line",
+            "start": [
+              7.5980446105072454,
+              0.7222847222222208
+            ],
+            "end": [
+              8.660846542874395,
+              3.7053765096618347
+            ],
+            "id": "46fb1f4aa4be4c6a9ecbc19068792626",
+            "constraint": "default"
+          },
+          {
+            "type": "line",
+            "start": [
+              8.660846542874395,
+              3.7053765096618347
+            ],
+            "end": [
+              4.156015624999999,
+              1.2778402777777762
+            ],
+            "id": "60f85b441da44e55b8745f8747978f25",
+            "constraint": "default"
+          },
+          {
+            "type": "circle",
+            "centre": [
+              8.434372619346476,
+              6.046634821481879
+            ],
+            "radius": 0.797105891900921,
+            "id": "dcf0705886f04a269c1d3a9bc5e72e3c",
+            "constraint": "default"
+          },
+          {
+            "type": "circle",
+            "centre": [
+              4.949034077679812,
+              8.454686904815212
+            ],
+            "radius": 0.43341313864668074,
+            "id": "dd1426f3d9c64cb9b8713490702fc895",
+            "constraint": "default"
+          },
+          {
+            "type": "rectangle",
+            "centre": [
+              1.315832688790925,
+              7.377400446481879
+            ],
+            "width": 1.0561631944444443,
+            "height": 1.0561631944444443,
+            "id": "9ba3696fd20d483a9e81c469d2177b17",
+            "constraint": "default"
+          },
+          {
+            "type": "rectangle",
+            "centre": [
+              1.7171747026798139,
+              5.053841418704102
+            ],
+            "width": 0.8026840277777776,
+            "height": 0.8026840277777776,
+            "id": "7ba5f76a2a844b0c877c5e74a31d1340",
+            "constraint": "default"
+          },
+          {
+            "type": "circle",
+            "centre": [
+              8.071204974281203,
+              8.952088993272497
+            ],
+            "radius": 0.4408212560386473,
+            "id": "4d8dba2b4fcd476284773021bf927c1c",
+            "constraint": "default"
+          },
+          {
+            "type": "circle",
+            "centre": [
+              8.995118017759463,
+              7.895325708248344
+            ],
+            "radius": 0.5676328502415453,
+            "id": "ba71956178994d6099d3ba588b5bca05",
+            "constraint": "default"
+          }
+        ],
+        "constraints": []
+      }
+    },
+    {
+      "id": "612cc5ba586d4bf2b94f58ed3de130f6",
+      "name": "Extrude 1",
+      "type": "extrude",
+      "enabled": true,
+      "parameters": {
+        "profile": "db49ca3384c24d5f9f029f80b1181ba4",
+        "mode": "add",
+        "depth": 10.0,
+        "direction": "forward"
+      }
+    },
+    {
+      "id": "3cdec89c1e4b42019b0aeb803a1d819f",
+      "name": "Sketch 2",
+      "type": "sketch",
+      "enabled": true,
+      "parameters": {
+        "plane": {
+          "type": "coincident",
+          "feature": "612cc5ba586d4bf2b94f58ed3de130f6",
+          "origin": [
+            10.0,
+            0.0,
+            -0.0
+          ],
+          "normal": [
+            1.0,
+            0.0,
+            -0.0
+          ],
+          "x_dir": [
+            0.0,
+            1.0,
+            0.0
+          ]
+        },
+        "geometry": [
+          {
+            "type": "circle",
+            "centre": [
+              4.952331606217617,
+              5.005958549222799
+            ],
+            "radius": 4.26935145448681,
+            "id": "bd4db99cd0c54370876beac8a9d79f1b",
+            "constraint": "default"
+          }
+        ],
+        "constraints": []
+      }
+    },
+    {
+      "id": "f72a9e2cae3c4aeba27ea406e56fcae9",
+      "name": "Cut 1",
+      "type": "extrude",
+      "enabled": true,
+      "parameters": {
+        "profile": "3cdec89c1e4b42019b0aeb803a1d819f",
+        "mode": "subtract",
+        "depth": 100.0,
+        "direction": "reverse"
+      }
+    },
+    {
+      "id": "47d8bb2f6c6f41e3a9fe4010000e79b6",
+      "name": "Sketch 3",
+      "type": "sketch",
+      "enabled": true,
+      "parameters": {
+        "plane": {
+          "type": "coincident",
+          "feature": "f72a9e2cae3c4aeba27ea406e56fcae9",
+          "origin": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "normal": [
+            -0.0,
+            -1.0,
+            -0.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        "geometry": [
+          {
+            "type": "rectangle",
+            "centre": [
+              1.4861111111111107,
+              1.2784722222222227
+            ],
+            "width": 1.1180555555555562,
+            "height": 1.1180555555555562,
+            "id": "c8814f4598f7431eaed676b1f35945b7",
+            "constraint": "default"
+          },
+          {
+            "type": "rectangle",
+            "centre": [
+              8.22638888888889,
+              1.0229166666666667
+            ],
+            "width": 1.1499999999999986,
+            "height": 1.1499999999999986,
+            "id": "067b0ec9a7744d1a82c3bdc493b9b7bd",
+            "constraint": "default"
+          }
+        ],
+        "constraints": []
+      }
+    },
+    {
+      "id": "24f77530ee0f4bbfbde5fe1310140384",
+      "name": "Extrude 2",
+      "type": "extrude",
+      "enabled": true,
+      "parameters": {
+        "profile": "47d8bb2f6c6f41e3a9fe4010000e79b6",
+        "mode": "add",
+        "depth": 3.2,
+        "direction": "forward"
+      }
+    },
+    {
+      "id": "c2b980fdaec0482ea9aac24fab75dcc5",
+      "name": "Sketch 4",
+      "type": "sketch",
+      "enabled": true,
+      "parameters": {
+        "plane": {
+          "type": "coincident",
+          "feature": "24f77530ee0f4bbfbde5fe1310140384",
+          "origin": [
+            8.801388888888889,
+            -0.0,
+            0.0
+          ],
+          "normal": [
+            1.0,
+            -0.0,
+            0.0
+          ],
+          "x_dir": [
+            0.0,
+            1.0,
+            0.0
+          ]
+        },
+        "geometry": [
+          {
+            "type": "circle",
+            "centre": [
+              -1.5348333333333335,
+              0.16041666666666643
+            ],
+            "radius": 0.8782935474860075,
+            "id": "7e159438c1864740bac13a1c93699596",
+            "constraint": "default"
+          }
+        ],
+        "constraints": []
+      }
+    },
+    {
+      "id": "96d56af368a74e68bdbe061f68e5aab6",
+      "name": "Cut 2",
+      "type": "extrude",
+      "enabled": true,
+      "parameters": {
+        "profile": "c2b980fdaec0482ea9aac24fab75dcc5",
+        "mode": "subtract",
+        "depth": 10.0,
+        "direction": "reverse"
+      }
+    },
+    {
+      "id": "b94f3f78cdbe4356b1d96d148173844e",
+      "name": "Sketch 5",
+      "type": "sketch",
+      "enabled": true,
+      "parameters": {
+        "plane": {
+          "type": "coincident",
+          "feature": "96d56af368a74e68bdbe061f68e5aab6",
+          "origin": [
+            0.30653118038140453,
+            1.8991605741021806,
+            0.0
+          ],
+          "normal": [
+            -0.15934134476305295,
+            -0.9872235490754371,
+            -0.0
+          ],
+          "x_dir": [
+            0.987223549075437,
+            -0.15934134476305295,
+            0.0
+          ]
+        },
+        "geometry": [
+          {
+            "type": "circle",
+            "centre": [
+              9.129293354934438,
+              14.425
+            ],
+            "radius": 3.907431385410186,
+            "id": "22abb8163caa4d34a959cb57af3f4ab4",
+            "constraint": "default"
+          }
+        ],
+        "constraints": []
+      }
+    },
+    {
+      "id": "089cdf091d9943288c4fb167ae12a0db",
+      "name": "Cut 3",
+      "type": "extrude",
+      "enabled": true,
+      "parameters": {
+        "profile": "b94f3f78cdbe4356b1d96d148173844e",
+        "mode": "subtract",
+        "depth": 4.062,
+        "direction": "reverse"
+      }
+    },
+    {
+      "id": "f38cd2de05f142039a6555c75d3672cf",
+      "name": "Sketch 6",
+      "type": "sketch",
+      "enabled": true,
+      "parameters": {
+        "plane": {
+          "type": "coincident",
+          "feature": "089cdf091d9943288c4fb167ae12a0db",
+          "origin": [
+            0.30653118038140453,
+            1.8991605741021809,
+            0.0
+          ],
+          "normal": [
+            -0.15934134476305295,
+            -0.9872235490754371,
+            -0.0
+          ],
+          "x_dir": [
+            0.987223549075437,
+            -0.15934134476305295,
+            0.0
+          ]
+        },
+        "geometry": [
+          {
+            "type": "circle",
+            "centre": [
+              5.581421014508943,
+              19.086170212765957
+            ],
+            "radius": 0.5193347461342498,
+            "id": "c72577e8cc59417c9bfeaf79da08df51",
+            "constraint": "default"
+          }
+        ],
+        "constraints": []
+      }
+    },
+    {
+      "id": "9f14b75c4e2f426c86f8fbaccc201f6e",
+      "name": "Cut 4",
+      "type": "extrude",
+      "enabled": true,
+      "parameters": {
+        "profile": "f38cd2de05f142039a6555c75d3672cf",
+        "mode": "subtract",
+        "depth": 10.0,
+        "direction": "reverse"
+      }
+    },
+    {
+      "id": "7e516d8c25b74155bfe990ea8438b6d9",
+      "name": "Sketch 7",
+      "type": "sketch",
+      "enabled": true,
+      "parameters": {
+        "plane": {
+          "type": "coincident",
+          "feature": "9f14b75c4e2f426c86f8fbaccc201f6e",
+          "origin": [
+            -0.0,
+            7.905482043704102,
+            0.0
+          ],
+          "normal": [
+            -0.0,
+            1.0,
+            0.0
+          ],
+          "x_dir": [
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        "geometry": [
+          {
+            "type": "circle",
+            "centre": [
+              1.4074510398547546,
+              -18.108706117021278
+            ],
+            "radius": 1.2347760109401626,
+            "id": "c10b0b594ca3457f8c12643e9d5b7abb",
+            "constraint": "default"
+          }
+        ],
+        "constraints": []
+      }
+    },
+    {
+      "id": "2e2cc29a0a404f96bc06ad164fdfa0a1",
+      "name": "Cut 5",
+      "type": "extrude",
+      "enabled": true,
+      "parameters": {
+        "profile": "7e516d8c25b74155bfe990ea8438b6d9",
+        "mode": "subtract",
+        "depth": 0.612,
+        "direction": "reverse"
+      }
     }
   ],
   "timeline": {
-    "cursor": 3
+    "cursor": 17
   }
 }

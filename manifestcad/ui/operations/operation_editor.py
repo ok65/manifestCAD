@@ -2,9 +2,9 @@
 import json
 import tkinter as tk
 from tkinter import ttk
-from tkinter.scrolledtext import ScrolledText
 
 from ...parametric_model import FileConflictError
+from .. import theme
 
 
 class OperationEditor(tk.Toplevel):
@@ -14,6 +14,8 @@ class OperationEditor(tk.Toplevel):
         super().__init__(parent)
         self.transient(parent)
         self.title(f"Edit {operation['name']}")
+        self.configure(background=theme.PANEL)
+        theme.dark_title_bar(self)
         self._operation_id = operation["id"]
         self._apply = apply
         self.name = tk.StringVar(self, value=operation["name"])
@@ -33,14 +35,22 @@ class OperationEditor(tk.Toplevel):
             row=1, column=1, padx=(12, 0)
         )
         ttk.Label(pane, text="Parameters (JSON)").grid(row=2, column=0, sticky="w", pady=(12, 4))
-        self.parameters = ScrolledText(
-            pane, width=54, height=16, font="TkFixedFont", undo=True, wrap="word",
-            borderwidth=1, relief="solid", padx=8, pady=6,
+        field = ttk.Frame(pane)
+        field.grid(row=3, column=0, columnspan=2, sticky="nsew")
+        self.parameters = tk.Text(
+            field, width=54, height=16, font="TkFixedFont", undo=True, wrap="word",
+            background=theme.CONTROL, foreground=theme.TEXT, insertbackground=theme.TEXT,
+            selectbackground=theme.SELECTED, selectforeground=theme.TEXT,
+            borderwidth=0, highlightthickness=1, highlightbackground=theme.BORDER,
+            highlightcolor=theme.MINT, padx=8, pady=6,
         )
-        self.parameters.grid(row=3, column=0, columnspan=2, sticky="nsew")
+        scroll = ttk.Scrollbar(field, command=self.parameters.yview)
+        self.parameters.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.parameters.pack(side="left", fill="both", expand=True)
         self.parameters.insert("1.0", json.dumps(operation["parameters"], indent=2, ensure_ascii=False))
         self.parameters.edit_reset()
-        ttk.Label(pane, textvariable=self.error, foreground="#9c321d", wraplength=390).grid(
+        ttk.Label(pane, textvariable=self.error, foreground=theme.ERROR, wraplength=390).grid(
             row=4, column=0, columnspan=2, sticky="w", pady=4
         )
         ttk.Label(pane, text=f"Saves to {path.name}").grid(row=5, column=0, sticky="w")

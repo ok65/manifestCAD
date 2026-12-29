@@ -91,9 +91,10 @@ class CameraController:
 
     def _redraw(self):
         self.view.ZFitAll()
-        self.view.Redraw()
+        # Project labels and hit targets with the same camera as the next frame.
         if self._on_frame:
             self._on_frame()
+        self.view.Redraw()
 
     def restore(self, saved) -> None:
         """Return from sketch mode using the same motion as face alignment."""
@@ -140,8 +141,8 @@ class CameraController:
 
     def pan(self, dx: int, dy: int) -> None:
         """Translate in screen pixels, with positive Y pointing down."""
-        self.stop()
-        self.view.Pan(dx, -dy)
+        with self._move(0):
+            self.view.Pan(dx, -dy)
 
     def zoom_at(self, x: int, y: int, notches: float) -> None:
         # OCCT expects an equivalent pixel drag for the anchored zoom.

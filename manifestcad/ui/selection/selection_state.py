@@ -10,3 +10,5 @@ class SelectionState:
 
     hovered: GeometryPick | None = None
     selected: tuple[GeometryPick, ...] = ()
+    hovered_profile: str | None = None
+    selected_profile: str | None = None

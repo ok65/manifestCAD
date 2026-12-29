@@ -22,6 +22,24 @@ class SketchFirstTests(unittest.TestCase):
     def build(self, cursor=None):
         return self.generator.build(self.model.active_document(cursor=cursor))
 
+    def test_circle_extrusion_and_cut_retain_analytic_walls_and_rims(self):
+        from build123d import GeomType
+
+        self.model.add_operation("extrude", {"profile": self.sketch, "mode": "add", "depth": 5})
+        bore = self.model.add_operation("sketch", {
+            "plane": {"type": "datum", "name": "XY"},
+            "geometry": [{**self.circle, "radius": 1}],
+        })
+        self.model.add_operation("extrude", {"profile": bore, "mode": "subtract", "depth": 6})
+
+        for cursor, radii in ((2, [2]), (4, [1, 2])):
+            with self.subTest(cursor=cursor):
+                part = self.build(cursor).solid
+                walls = part.faces().filter_by(GeomType.CYLINDER)
+                rims = part.edges().filter_by(GeomType.CIRCLE)
+                self.assertCountEqual([face.radius for face in walls], radii)
+                self.assertCountEqual([edge.radius for edge in rims], radii * 2)
+
     def test_edit_history_and_reopen(self):
         self.assertEqual(self.build(0).profiles, {})
         initial = self.build()
@@ -100,7 +118,7 @@ class SketchFirstTests(unittest.TestCase):
             {"geometry": {}},
             {"geometry": [self.circle, {**self.circle, "centre": [10, 10]}]},
             {"geometry": [{**self.circle, "radius": 0}]},
-            {"geometry": [{**self.circle, "construction": True}]},
+            {"geometry": [{**self.circle, "construction": "true"}]},
             {"geometry": [{"type": "rectangle", "centre": [0, 0], "width": -2, "height": 1}]},
         ]:
             with self.subTest(changes=changes):

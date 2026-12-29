@@ -19,8 +19,264 @@ class ViewportTests(unittest.TestCase):
             time.sleep(0.003)
         return samples
 
+    def test_file_menu_creates_and_opens_models_in_place(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from app import create_window
+        from manifestcad.parametric_model import ParametricModel
+
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "New bracket.json"
+        original = Path(__file__).resolve().parents[1] / "examples" / "l_bracket.json"
+        root, frame = create_window(original)
+        self.addCleanup(root.destroy)
+        root.update()
+        files = root.file_menu
+        self.assertTrue(files.master.winfo_ismapped())
+        with patch("tkinter.filedialog.asksaveasfilename", return_value=str(path)):
+            files.invoke(0)
+        root.update()
+        self.assertEqual(root.session.path, path.resolve())
+        self.assertEqual(ParametricModel.load(path).operations, [])
+        self.assertIn(path.stem, root.title())
+        self.assertFalse(frame.has_solid)
+        self.assertTrue(root.start_panel.winfo_ismapped())
+        xy = next(w for w in root.start_panel.winfo_children() if w.cget("text") == "XY")
+        xy.invoke()
+        root.update()
+        self.assertTrue(root.sketch.active)
+        self.assertFalse(root.start_panel.winfo_ismapped())
+        sketch = root.sketch.operation_id
+        root.session.add_circle(sketch, (0, 0), 4)
+        saved = path.read_bytes()
+        with patch("tkinter.filedialog.askopenfilename", return_value=""):
+            files.invoke(1)
+        self.assertTrue(root.sketch.active)
+        broken = path.with_name("broken.json")
+        broken.write_text("{")
+        with patch("tkinter.messagebox.showerror") as error:
+            root._switch_model(broken)
+            root._switch_model(path, create=True)
+            self.assertEqual(error.call_count, 2)
+        self.assertEqual(root.session.path, path.resolve())
+        self.assertTrue(root.sketch.active)
+        frame.focus_force()
+        root.update()
+        # Ctrl+N must reach File even while sketch mode intercepts the N shortcut.
+        self.wait_for_camera(root, frame)
+        root.sketch._set_tool("circle")
+        frame.event_generate("<ButtonPress-1>", x=400, y=310)
+        frame.event_generate("<ButtonRelease-1>", x=400, y=310)
+        other = path.with_name("cancelled.json")
+        with patch("tkinter.filedialog.asksaveasfilename", return_value=str(other)), \
+                patch("tkinter.messagebox.askokcancel", return_value=False) as confirm:
+            frame.event_generate("<Control-n>")
+            root.update()
+            confirm.assert_called_once()
+        self.assertFalse(other.exists())
+        self.assertTrue(root.sketch.has_draft)
+        frame.event_generate("<Escape>")
+        root.update()
+        with patch("tkinter.filedialog.askopenfilename", return_value=str(original)):
+            frame.event_generate("<Control-o>")
+            root.update()
+        self.assertFalse(root.sketch.active)
+        self.assertTrue(frame.has_solid)
+        self.assertEqual(root.session.path, original)
+        self.assertIsNone(root.operation_tree.selected_id)
+        with patch("tkinter.filedialog.askopenfilename", return_value=str(path)):
+            files.invoke(1)
+        root.update()
+        self.assertIn(sketch, root.session.available_profiles)
+        self.assertEqual(saved, path.read_bytes())
+        root._create_feature(sketch, "add")
+        with patch("tkinter.messagebox.askokcancel", return_value=False):
+            root._switch_model(original)
+        self.assertTrue(root.feature.active)
+        root.feature.apply()
+        root.update()
+        self.assertTrue(frame.has_solid)
+        self.assertEqual(ParametricModel.load(path).operation_count, 2)
+
+    def test_feature_menu_from_outline_selection_and_tree(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from app import create_window
+        from manifestcad.model_3d.sketches.placement import coincident_plane
+
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "part.json"
+        example = Path(__file__).resolve().parents[1] / "examples" / "l_bracket.json"
+        path.write_bytes(example.read_bytes())
+        root, frame = create_window(path)
+        self.addCleanup(root.destroy)
+        root.update()
+        session = root.session
+        top = next(face for face in session.result.solid.faces()
+                   if face.is_planar and face.normal_at().Z > 0.99 and abs(face.center().Z - 6) < 1e-6)
+        key = session.create_sketch(coincident_plane(session.result.solid_id, top))
+        session.add_circle(key, (40, 20), 4)
+        root._refresh()
+        root.update()
+        menu = frame.menu
+        x, y = frame.view.Convert(44., 20., 6.)
+        frame.event_generate("<ButtonPress-3>", x=x, y=y)
+        self.assertIn("Feature", menu._groups)
+        self.assertEqual(frame.selection.hovered_profile, key)
+        frame.event_generate("<ButtonRelease-3>", x=x, y=y)
+        frame.event_generate("<ButtonPress-1>", x=x, y=y)
+        frame.event_generate("<ButtonRelease-1>", x=x, y=y)
+        self.assertEqual(frame.selection.selected_profile, key)
+        frame.event_generate("<ButtonPress-3>", x=700, y=400)
+        self.assertIn("Feature", menu._groups)
+        frame.event_generate("<ButtonRelease-3>", x=700, y=400)
+
+        tree = root.operation_tree
+        frame.select_owner(None)
+        row = tree.winfo_height() - tree._step // 2
+        tree.event_generate("<ButtonPress-1>", x=50, y=row)
+        tree.event_generate("<ButtonRelease-1>", x=50, y=row)
+        self.assertEqual(frame.selection.selected_profile, key)
+        frame.event_generate("<ButtonPress-3>", x=700, y=400)
+        self.assertIn("Feature", menu._groups)
+        frame.event_generate("<ButtonRelease-3>", x=700, y=400)
+        frame.select_owner(None)
+        self.assertIsNone(tree.selected_id)
+        tree.event_generate("<ButtonPress-3>", x=50, y=row)
+        self.assertIn("Feature", menu._groups)
+        tree.event_generate("<ButtonRelease-3>", x=menu._x - tree.winfo_x() + round(55 * menu._scale),
+                            y=menu._y - tree.winfo_y() - round(135 * menu._scale))
+        root.update()
+        tool = root.feature
+        self.assertTrue(tool.active)
+        self.assertEqual(tool.signed_depth, -10)
+        saved = path.read_bytes()
+        top_id = session.result.solid_id
+        self.assertTrue(tool.bar.winfo_ismapped())
+        self.assertEqual(root.winfo_containing(tool.entry.winfo_rootx() + 6,
+                                              tool.entry.winfo_rooty() + 6), tool.entry)
+
+        def preview_volume():
+            from build123d import Compound
+            deadline = time.monotonic() + 3
+            while tool._job is not None and time.monotonic() < deadline:
+                root.update()
+                time.sleep(0.003)
+            self.assertIsNone(tool._job)
+            self.assertIsNotNone(tool.preview._shape, tool.error.get())
+            return Compound.cast(tool.preview._shape.Shape()).volume
+
+        # Park the controls clear of the sketch. Depth changes must leave them there.
+        tool.title.event_generate("<ButtonPress-1>", x=5, y=5)
+        dx = 100 - tool.bar.winfo_x()
+        dy = 150 - tool.bar.winfo_y()
+        tool.title.event_generate("<B1-Motion>", x=5 + dx, y=5 + dy)
+        tool.title.event_generate("<ButtonRelease-1>", x=5 + dx, y=5 + dy)
+        root.update()
+        self.assertEqual((tool.bar.winfo_x(), tool.bar.winfo_y()), (100, 150))
+        for mode, sign in (("subtract", -1), ("add", 1)):
+            if mode == "add":
+                from OCP.V3d import V3d_Zpos
+                root._create_feature(key, mode)
+                frame.camera.snap_to(V3d_Zpos)
+                self.wait_for_camera(root, frame)
+                self.assertAlmostEqual(tool.handle.axis[0], 0)
+                self.assertEqual(tool.handle.start, frame.view.Convert(40., 20., 6.))
+                root.update()
+            frame.focus_force()
+            root.update()
+            tool.entry.selection_clear()
+            for gesture in ("<ButtonPress-1>", "<ButtonRelease-1>"):
+                tool.entry.event_generate(gesture, x=tool.entry.winfo_width() - 9, y=8)
+            root.update()
+            self.assertEqual(tool.entry.index("sel.first"), 0)
+            self.assertEqual(tool.entry.index("sel.last"), tool.entry.index("end"))
+            for key_name in ("4", "period", "5"):
+                tool.entry.event_generate("<KeyPress>", keysym=key_name)
+            self.assertEqual(tool.depth.get(), "4.5")
+            self.assertEqual(tool.signed_depth, sign * 4.5)
+            initial_volume = preview_volume()
+            handle = tool.handle
+            px, py = map(round, handle.tip)
+            frame.event_generate("<ButtonPress-1>", x=px, y=py)
+            dx, dy = (round(sign * 3 * handle.pixels_per_unit * v) for v in handle.axis)
+            frame.event_generate("<B1-Motion>", x=px+dx, y=py+dy)
+            frame.event_generate("<ButtonRelease-1>", x=px+dx, y=py+dy)
+            root.update()
+            self.assertAlmostEqual(float(tool.depth.get()), 7.5, delta=1 / handle.pixels_per_unit)
+            expected = 6 if mode == "subtract" else float(tool.depth.get())
+            self.assertAlmostEqual(preview_volume() / initial_volume, expected / 4.5)
+            if mode == "subtract":
+                self.assertEqual((tool.bar.winfo_x(), tool.bar.winfo_y()), (100, 150))
+            self.assertEqual(path.read_bytes(), saved)
+            self.assertEqual(session.result.solid_id, top_id)
+            tool.flip()
+            self.assertEqual(tool.sign, -sign)
+            frame.focus_force()
+            root.update()
+            frame.event_generate("<Escape>")
+            root.update()
+            self.assertEqual(path.read_bytes(), saved)
+            self.assertFalse(tool.bar.winfo_ismapped())
+
+        root._create_feature(key, "subtract")
+        tool.depth.set("0")
+        tool.apply()
+        self.assertTrue(tool.active)
+        self.assertEqual(path.read_bytes(), saved)
+        tool.depth.set("3.25")
+        tool.entry.focus_force()
+        root.update()
+        tool.entry.event_generate("<Return>")
+        root.update()
+        self.assertFalse(tool.active, tool.error.get())
+        self.assertEqual(session.model.operations[-1]["parameters"]["depth"], 3.25)
+        self.assertEqual(session.model.operations[-1]["parameters"]["profile"], key)
+        self.assertEqual(tree.selected_id, session.result.solid_id)
+        self.assertNotIn(key, [row[0] for row in tree._visible])
+        row = tree.winfo_height() - tree._step // 2
+        tree.event_generate("<ButtonPress-1>", x=tree._step + 5, y=row)
+        tree.event_generate("<ButtonRelease-1>", x=tree._step + 5, y=row)
+        self.assertIn(key, [row[0] for row in tree._visible])
+
+    def test_cut_preview_across_two_beam_edges(self):
+        import math
+        from build123d import Box, Compound, Face, Plane, Pos, Wire
+        from app import create_window
+        from manifestcad.model_3d.results.sketch_profile import SketchProfile
+        from manifestcad.ui.viewport.feature_preview import FeaturePreview
+
+        root, frame = create_window()
+        self.addCleanup(root.destroy)
+        root.update()
+        # Two 4 mm thick beams joined at the back. A circle straddles the front edge.
+        body = Box(8, 10, 12) - Pos(0, -2, 0) * Box(10, 10, 4)
+        plane = Plane(origin=(0, -5, -8))
+        profile = SketchProfile(plane, (Face(Wire.make_circle(2, plane)),))
+        preview = FeaturePreview(frame, profile, "subtract", body)
+        self.addCleanup(preview.clear)
+        preview.update(20)
+        outline = preview._outline
+        self.assertTrue(frame.context.IsDisplayed(outline, 0))
+        self.assertAlmostEqual(Compound.cast(outline.Shape()).volume, math.pi * 2**2 * 20)
+        removed = Compound.cast(preview._shape.Shape())
+        self.assertEqual(len(removed.solids()), 2)
+        self.assertAlmostEqual(removed.volume, 2 * math.pi * 2**2 / 2 * 4)
+        self.assertAlmostEqual(removed.volume, body.volume - (body - removed).volume)
+        preview.update(1)
+        self.assertIsNone(preview._shape)
+        self.assertFalse(frame.context.IsDisplayed(outline))
+        short_outline = preview._outline
+        self.assertAlmostEqual(Compound.cast(short_outline.Shape()).volume, math.pi * 2**2)
+        preview.clear()
+        self.assertFalse(frame.context.IsDisplayed(short_outline))
+
     def test_ctrl_click_measurements(self):
         from pathlib import Path
+        from OCP.Graphic3d import Graphic3d_ZLayerId_TopOSD
         from OCP.V3d import V3d_Zneg
         from app import create_window
 
@@ -112,9 +368,57 @@ class ViewportTests(unittest.TestCase):
         face, = frame.selection.selected
         measure(f"Area  {face.shape.area:.2f} mm²")
         click((5, 5))
+        label = frame.measurements._items[-1]
+        self.assertEqual(label.ZLayer(), Graphic3d_ZLayerId_TopOSD)
+        self.assertFalse(frame.view.Viewer().ZLayerSettings(label.ZLayer()).ToEnableDepthTest())
         self.assertTrue(frame.measurements.active)
         measure(None)
         self.assertFalse(frame.measurements.active)
+
+    def test_camera_view_modes_preserve_picks_and_distinguish_hidden_edges(self):
+        from pathlib import Path
+        from app import create_window
+        from OCP.Image import Image_PixMap
+        from OCP.V3d import V3d_Zneg
+
+        root, frame = create_window(Path(__file__).resolve().parents[1] / "examples" / "l_bracket.json")
+        self.addCleanup(root.destroy)
+        root.update()
+        view = frame.view
+        view.SetProj(V3d_Zneg)
+        view.FitAll(0.15)
+        camera = view.Proj(), view.At(), view.Camera().Scale()
+        x, y = view.Convert(40., 20., 0.)
+        frame.event_generate("<ButtonPress-1>", x=x, y=y)
+        frame.event_generate("<ButtonRelease-1>", x=x, y=y)
+        face, = frame.selection.selected
+        frame.context.ClearDetected(True)
+        self.assertEqual(frame.view_mode, "shaded")
+        for mode in ("wireframe", "partial", "line", "partial", "shaded"):
+            frame.set_view_mode(mode)
+            self.assertEqual((view.Proj(), view.At(), view.Camera().Scale()), camera)
+            self.assertEqual(frame.selection.selected, (face,))
+            self.assertEqual(view.ComputedMode(), mode in ("partial", "line"))
+            self.assertTrue(frame.context.IsDisplayed(frame._body, int(mode == "shaded")))
+        frame.select_owner(None)
+
+        def hidden_pixels():
+            # From underneath, the foot hides the long inside corner at X=6.
+            image = Image_PixMap()
+            self.assertTrue(view.ToPixMap(image, *view.Window().Size()))
+            x, y = view.Convert(6., 20., 6.)
+            background = image.PixelColor(x + 10, y).GetRGB().Red()
+            return sum(any(abs(image.PixelColor(i, j).GetRGB().Red() - background) > 0.05
+                           for i in range(x-2, x+3)) for j in range(y-50, y+50))
+
+        frame.set_view_mode("wireframe")
+        self.assertEqual(hidden_pixels(), 100)
+        frame.set_view_mode("partial")
+        root._refresh()
+        self.assertEqual(frame.view_mode, "partial")
+        self.assertTrue(0 < hidden_pixels() < 100)
+        frame.set_view_mode("line")
+        self.assertEqual(hidden_pixels(), 0)
 
     def test_radial_menu_on_bracket(self):
         from pathlib import Path
@@ -146,7 +450,7 @@ class ViewportTests(unittest.TestCase):
         upright = frame.view.Convert(6., 20., 30.)
         orientation = frame.view.Proj()
         press(foot)
-        self.assertCountEqual(labels(), ["Sketch", "Select", "Measure", "View"])
+        self.assertCountEqual(labels(), ["Sketch", "Select", "Measure", "Camera"])
         start = frame.selection.hovered
         move(70, 0)
         self.assertIn("Normal to", labels())
@@ -212,7 +516,7 @@ class ViewportTests(unittest.TestCase):
         self.assertEqual(frame.selection.selected, ())
 
         press((6, 6))
-        self.assertCountEqual(labels(), ["Tree", "View"])
+        self.assertCountEqual(labels(), ["Tree", "Camera"])
         frame.event_generate("<ButtonRelease-3>", x=6, y=6)
         root.update()
         self.assertFalse(menu.winfo_ismapped())
@@ -262,7 +566,7 @@ class ViewportTests(unittest.TestCase):
         self.assertEqual(saved()["parameters"]["geometry"], [])
         self.assertEqual(saved()["parameters"]["plane"]["type"], "coincident")
         centre = view.Convert(6., 20., 32.)
-        command((310, 300), 145, 0)
+        command((310, 300), 142, -33)
         self.assertIsNone(root.sketch.anchor)
         frame.event_generate("<Motion>", x=centre[0], y=centre[1])
         root.update()
@@ -320,7 +624,7 @@ class ViewportTests(unittest.TestCase):
         self.assertEqual(root.sketch.operation_id, saved()["id"])
         self.assertAlmostEqual(view.Proj()[0], 1)
         centre = view.Convert(6., 20., 20.)
-        command(centre, 145, 0)
+        command(centre, 142, -33)
         click(centre)
         click(view.Convert(6., 22., 20.))
         self.assertEqual(saved()["parameters"]["geometry"][0], circle)
@@ -330,6 +634,469 @@ class ViewportTests(unittest.TestCase):
         frame.event_generate("<Escape>")
         self.wait_for_camera(root, frame)
         self.assertFalse(root.sketch.active)
+
+    def test_sketch_uses_model_vertex_and_edge_in_either_pick_order(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from app import create_window
+        from manifestcad.parametric_model import ParametricModel
+
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "references.json"
+        model = ParametricModel.create(path)
+        model.add_operation("box", {"position": [-7, -5, 0], "dimensions": [14, 10, 3]})
+        root, frame = create_window(path)
+        self.addCleanup(root.destroy)
+        root.update()
+        sketch = root.sketch
+        key = root.session.create_sketch({"type": "datum", "name": "XY"})
+        root.session.add_entity(key, {"type": "line", "start": [-4, 2], "end": [3, 1]})
+        root._refresh()
+        sketch.enter(key)
+        self.wait_for_camera(root, frame)
+
+        def click(position, modifier=""):
+            x, y = position
+            frame.event_generate(f"<{modifier}ButtonPress-1>", x=x, y=y)
+            frame.event_generate("<ButtonRelease-1>", x=x, y=y)
+            root.update()
+
+        def apply(kind):
+            x, y, w, h, _ = next(hit for hit in sketch._hits if hit[-1] == kind)
+            click((round(x+w/2), round(y+h/2)))
+
+        frame.camera.zoom_at(450, 320, -3)
+        self.wait_for_camera(root, frame)
+        corner = sketch._screen((-7, 5))
+        frame.event_generate("<Motion>", x=corner[0], y=corner[1])
+        root.update()
+        hovered = sketch._under_pointer
+        self.assertEqual(hovered[1], "point")
+        click(corner)
+        self.assertEqual(sketch._selected, [hovered])
+        self.assertTrue(sketch._selected, (corner, sketch._projected))
+        self.assertFalse(sketch._moving)
+        click(sketch._screen((-4, 2)), "Control-")
+        self.assertIn("coincident", sketch._relations, (sketch._selected, sketch._free))
+        apply("coincident")
+        self.assertNotIn((0, "start"), sketch._free)
+        click(corner, "Alt-")
+        self.assertEqual(sketch._selected[0][1], "point")
+        click(sketch._screen((3, 1)))
+        click(sketch._screen((7, 0)), "Control-")
+        apply("midpoint")
+        self.assertNotIn((0, "end"), sketch._free)
+        self.assertEqual(sketch._screen(sketch._geometry[0]["end"]), sketch._screen((7, 0)))
+        self.assertEqual(len(root.session.result.profiles[key].open_edges), 1)
+        sketch._set_tool("line")
+        click(sketch._screen((-7, -5)))
+        click(sketch._screen((0, -2)))
+        sketch._set_tool(None)
+        self.assertNotIn((1, "start"), sketch._free)
+        self.assertEqual(sketch._constraints[-1]["type"], "coincident")
+        self.assertEqual(len(root.session.result.profiles[key].open_edges), 2)
+        sketch._set_tool("line")
+        click(sketch._screen((-3, -4)))
+        click(sketch._screen((4, -4)))
+        sketch._set_tool(None)
+        click(sketch._screen((0, -4)))
+        click(sketch._screen((0, -5)), "Control-")
+        self.assertIn("line_distance", sketch._relations)
+
+        def check_parallel_icon(action):
+            x, y, w, h, _ = next(hit for hit in sketch._hits if hit[-1] == action)
+            lines = [i.coords for i in sketch.find_withtag("constraint")
+                     if i.kind == "line" and all(x <= px <= x+w and y <= py <= y+h
+                                                  for px, py in zip(i.coords[::2], i.coords[1::2]))]
+            self.assertEqual(len(lines), 2)
+            self.assertGreaterEqual(abs(lines[0][0] - lines[1][0]), 8)
+            self.assertGreaterEqual(abs(lines[0][2] - lines[1][2]), 8)
+
+        check_parallel_icon("parallel")
+        apply("parallel")
+        check_parallel_icon(len(sketch._constraints)-1)
+        click(sketch._screen((0, -5)))
+        click(sketch._screen((0, -4)), "Control-")
+        apply("line_distance")
+        self.assertAlmostEqual(float(sketch._size.get()), 1, delta=.05)
+        sketch._size.set("1.5")
+        sketch._apply_size()
+        root.update()
+        for part in ("start", "end"):
+            self.assertAlmostEqual(sketch._geometry[2][part][1], -3.5, places=6)
+        self.assertEqual(sketch._constraints[-1]["type"], "line_distance")
+        self.assertTrue(sketch.find_withtag("dimension"))
+
+        # Both ends are deliberately a few pixels off the projected edges.
+        sketch._set_tool("line")
+        mx, my = sketch._screen((0, 5))
+        frame.event_generate("<Motion>", x=mx+3, y=my+2)
+        root.update()
+        self.assertTrue(any("Midpoint" in item.options.get("text")
+                            for item in sketch.find_withtag("snap") if item.kind == "text"))
+        click((mx+3, my+2))
+        ex, ey = sketch._screen((7, 3))
+        click((ex-3, ey))
+        sketch._set_tool(None)
+        self.assertEqual([c["type"] for c in sketch._constraints[-2:]], ["midpoint", "on_line"])
+        self.assertNotIn((3, "start"), sketch._free)
+        self.assertIn((3, "end"), sketch._free)
+        self.assertAlmostEqual(sketch._geometry[3]["end"][0], 7)
+        x, y = sketch._screen(sketch._geometry[3]["end"])
+        vx, vy = sketch._screen((7, 5))
+        frame.event_generate("<ButtonPress-1>", x=x, y=y)
+        frame.event_generate("<B1-Motion>", x=vx-3, y=vy+2)
+        root.update()
+        self.assertTrue(sketch.find_withtag("snap"))
+        frame.event_generate("<ButtonRelease-1>", x=vx-3, y=vy+2)
+        root.update()
+        self.assertNotIn((3, "end"), sketch._free)
+        self.assertEqual(sketch._constraints[-1]["type"], "coincident")
+        root.session.reload()
+        links = root.session.model.get_operation(key)["parameters"]["constraints"][-3:]
+        self.assertTrue(all(isinstance(c["refs"][1][0], dict) for c in links))
+
+    def test_driving_dimension_editor_and_label(self):
+        import math
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from app import create_window
+        from manifestcad.parametric_model import ParametricModel
+
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "dimension.json"
+        ParametricModel.create(path)
+        root, frame = create_window(path)
+        self.addCleanup(root.destroy)
+        root.update()
+        sketch = root.sketch
+        key = root.session.create_sketch({"type": "datum", "name": "XY"})
+        root.session.add_entity(key, {"type": "line", "start": [-5, 0], "end": [5, 0]})
+        root.session.add_circle(key, (-2, 3), 1)
+        root._refresh()
+        sketch.enter(key)
+        self.wait_for_camera(root, frame)
+
+        def click(x, y, *, ctrl=False):
+            press = "<Control-ButtonPress-1>" if ctrl else "<ButtonPress-1>"
+            for gesture in (press, "<ButtonRelease-1>"):
+                frame.event_generate(gesture, x=round(x), y=round(y))
+            root.update()
+
+        def button(kind):
+            x, y, w, h, _ = next(hit for hit in sketch._hits if hit[-1] == kind)
+            click(x+w/2, y+h/2)
+
+        def length(geometry):
+            return math.dist(geometry[0]["start"], geometry[0]["end"])
+
+        saved = path.read_bytes()
+        click(*sketch._screen((0, 0)))
+        button("distance")
+        bar = sketch._size_bar
+        self.assertTrue(bar.winfo_ismapped())
+        self.assertEqual(root.winfo_containing(bar.entry.winfo_rootx()+6, bar.entry.winfo_rooty()+6), bar.entry)
+        self.assertEqual(bar.units.cget("text"), "mm")
+        self.assertEqual(float(bar.entry.get()), 10)
+        self.assertTrue(bar.entry.selection_present())
+        bar.entry.focus_force()
+        root.update()
+        sketch._size.set("0")
+        bar.entry.event_generate("<Return>")
+        root.update()
+        self.assertTrue(sketch._size_error)
+        self.assertEqual(path.read_bytes(), saved)
+        sketch._size.set("12.5")
+        sketch.after(150, root.quit)
+        root.mainloop()
+        self.assertAlmostEqual(length(sketch._trial), 12.5)
+        self.assertEqual(path.read_bytes(), saved)
+        bar.entry.event_generate("<Return>")
+        root.update()
+        self.assertFalse(bar.winfo_ismapped())
+        self.assertAlmostEqual(length(sketch._geometry), 12.5)
+        arrows = sketch.find_withtag("dimension")
+        self.assertTrue(any(i.kind == "line" and i.options.get("arrow") == "both"
+                            for i in arrows))
+        self.assertIn("12.5 mm", [i.options.get("text") for i in arrows if i.kind == "text"])
+        saved = path.read_bytes()
+        button(0)
+        self.assertEqual(float(bar.entry.get()), 12.5)
+        sketch._size.set("7")
+        bar.entry.event_generate("<Escape>")
+        root.update()
+        self.assertEqual(path.read_bytes(), saved)
+        self.assertFalse(bar.winfo_ismapped())
+        button(0)
+        sketch._size.set("9.25")
+        next(child for child in bar.winfo_children() if child.winfo_class() == "Button"
+             and child.cget("text") == "Apply").invoke()
+        root.update()
+        root.session.reload()
+        parameters = root.session.model.get_operation(key)["parameters"]
+        self.assertAlmostEqual(length(parameters["geometry"]), 9.25)
+        self.assertEqual(len(parameters["constraints"]), 1)
+        self.assertEqual(parameters["constraints"][0]["value"], 9.25)
+        click(*sketch._screen((-1, 3)))
+        button("radius")
+        self.assertEqual(float(bar.entry.get()), 1)
+        sketch._size.set("1.25")
+        bar.entry.event_generate("<Return>")
+        root.update()
+        self.assertAlmostEqual(sketch._geometry[1]["radius"], 1.25)
+        click(*sketch._screen((-2, 3)))
+        click(*sketch._screen((2, 0)), ctrl=True)
+        button("point_distance")
+        self.assertEqual(float(bar.entry.get()), 3)
+        sketch._size.set("4")
+        bar.entry.event_generate("<Return>")
+        root.update()
+        labels = [i.options.get("text") for i in sketch.find_withtag("dimension")
+                  if i.kind == "text"]
+        self.assertCountEqual(labels, ["9.25 mm", "R 1.25 mm", "4 mm"])
+        self.assertEqual([hit[-1] for hit in sketch._hits], [0, 1, 2])
+
+    def test_constraint_buttons_and_drag_in_sketch(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from app import create_window
+        from manifestcad.parametric_model import ParametricModel
+
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "constraints.json"
+        ParametricModel.create(path)
+        root, frame = create_window(path)
+        self.addCleanup(root.destroy)
+        root.update()
+        sketch = root.sketch
+        key = root.session.create_sketch({"type": "datum", "name": "XY"})
+        root.session.add_entity(key, {"type": "line", "start": [-8, 0], "end": [8, 0]})
+        root._refresh()
+        sketch.enter(key)
+        self.wait_for_camera(root, frame)
+
+        def click(position, ctrl=False):
+            x, y = position
+            frame.event_generate("<Control-ButtonPress-1>" if ctrl else "<ButtonPress-1>", x=x, y=y)
+            frame.event_generate("<ButtonRelease-1>", x=x, y=y)
+            root.update()
+
+        def apply(kind):
+            x, y, w, h, _ = next(hit for hit in sketch._hits if hit[-1] == kind)
+            click((round(x+w/2), round(y+h/2)))
+
+        frame.camera.pan(20, 15)
+        # The model line stays resident. Its screen-sized handles must move
+        # with the camera before the final frame of a wheel gesture.
+        root.update()
+        structure = sketch.lines.structure
+
+        def moving_handle():
+            x, y = sketch._screen((-8, 0))
+            self.assertTrue(any(i.kind == "oval" and i.coords[:2] == (x-4, y-4)
+                                for i in sketch.find_withtag("constraint")))
+            self.assertIs(sketch.lines.structure, structure)
+            return x, y
+
+        before_zoom = moving_handle()
+        frame.camera.zoom_at(423, 253, 1)
+        samples = self.wait_for_camera(root, frame, moving_handle)
+        self.assertTrue(samples - {before_zoom, moving_handle()})
+
+        def view_points():
+            return sketch._screen((-3, 2)), sketch._screen((3, -2))
+
+        before = view_points()
+        sketch._set_tool("line")
+        click(sketch._screen((-4, 3)))
+        click(sketch._screen((4, 5)))
+        sketch._set_tool(None)
+        self.assertEqual(len(sketch._geometry), 2)
+        self.assertEqual(view_points(), before)
+
+        start, end = sketch._screen((-8, 0)), sketch._screen((8, 0))
+        frame.event_generate("<Motion>", x=start[0]+4, y=start[1])
+        self.assertEqual(sketch._under_pointer, (0, "start"))
+        click(start)
+        self.assertEqual(sketch._selected, [(0, "start")])
+        apply("fix")
+        self.assertNotIn((0, "start"), sketch._free)
+        click(start)
+        click(end, ctrl=True)
+        self.assertEqual(set(sketch._relations), {"horizontal", "vertical", "distance"})
+        click(sketch._screen((0, 0)))
+        self.assertEqual(set(sketch._relations), {"horizontal", "vertical", "distance"})
+        apply("horizontal")
+        frame.event_generate("<ButtonPress-1>", x=end[0], y=end[1])
+        for gesture in ("<B1-Motion>", "<ButtonRelease-1>"):
+            frame.event_generate(gesture, x=end[0]+30, y=end[1]+20)
+            root.update()
+        self.assertGreater(sketch._geometry[0]["end"][0], 8)
+        self.assertEqual(view_points(), before)
+        self.assertAlmostEqual(sketch._geometry[0]["end"][1], 0, places=6)
+        self.assertEqual([hit[-1] for hit in sketch._hits], [0, 1])
+        click(sketch._screen((0, 0)))
+        self.assertEqual(set(sketch._relations), {"distance"})
+        click(sketch._screen((0, 4)))
+        self.assertEqual(set(sketch._relations), {"horizontal", "vertical", "distance"})
+        apply("vertical")
+        line = sketch._geometry[1]
+        self.assertAlmostEqual(line["start"][0], line["end"][0], places=6)
+        x, y = sketch._screen(line["end"])
+        frame.event_generate("<ButtonPress-1>", x=x, y=y)
+        frame.event_generate("<ButtonRelease-1>", x=x+25, y=y-30)
+        root.update()
+        moved = sketch._geometry[1]
+        self.assertGreater(moved["end"][1], line["end"][1])
+        self.assertAlmostEqual(moved["start"][0], moved["end"][0], places=6)
+
+        midpoint = sketch._screen((0, 0))
+        click(midpoint)
+        apply("construction")
+        self.assertTrue(sketch._geometry[0]["construction"])
+        sketch._set_tool("line")
+        self.assertTrue(any(item.kind == "stroke" and item.coords[3] == (9, 4, 2, 4)
+                            for item in sketch.find_withtag("constraint")))
+        self.assertIsNotNone(sketch.lines.structure)
+        sketch._set_tool(None)
+        click(midpoint)
+        apply("construction")
+        self.assertFalse(sketch._geometry[0]["construction"])
+        click(midpoint)
+        frame.focus_force()
+        root.update()
+        frame.event_generate("<Delete>")
+        root.update()
+        self.assertEqual(sketch._geometry, [moved])
+        self.assertEqual([item["type"] for item in sketch._constraints], ["vertical"])
+        # Removing a relationship must not interrupt the pointer gesture.
+        from unittest.mock import patch
+        with patch("tkinter.messagebox.askyesno", side_effect=AssertionError("Unexpected confirmation")):
+            apply(0)
+            self.assertEqual(sketch._constraints, [])
+            self.assertEqual(sketch._geometry, [moved])
+            centre = sketch._screen(tuple((a+b)/2 for a, b in zip(moved["start"], moved["end"])))
+            click(centre)
+            apply("vertical")
+            x, y, w, h, _ = next(hit for hit in sketch._hits if hit[-1] == 0)
+            frame.event_generate("<Motion>", x=round(x+w/2), y=round(y+h/2))
+            root.update()
+            frame.event_generate("<Delete>")
+            root.update()
+            self.assertEqual(sketch._constraints, [])
+            self.assertEqual(len(sketch._geometry), 1)
+        click(sketch._screen(tuple((a+b)/2 for a, b in zip(moved["start"], moved["end"]))))
+        apply("delete")
+        self.assertEqual(sketch._geometry, [])
+        self.assertEqual(sketch._constraints, [])
+
+    def test_sketch_shape_edges_fillet_and_shortcuts(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from app import create_window
+        from manifestcad.parametric_model import ParametricModel
+
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "shapes.json"
+        ParametricModel.create(path)
+        root, frame = create_window(path)
+        self.addCleanup(root.destroy)
+        root.update()
+        sketch = root.sketch
+        key = root.session.create_sketch({"type": "datum", "name": "XY"})
+        root._refresh()
+        sketch.enter(key)
+        self.wait_for_camera(root, frame)
+        frame.focus_force()
+        root.update()
+
+        def point(gesture, position):
+            frame.event_generate(gesture, x=position[0], y=position[1])
+            root.update()
+
+        def click(position):
+            point("<ButtonPress-1>", position)
+            point("<ButtonRelease-1>", position)
+
+        def set_number(value):
+            bar = sketch._size_bar
+            self.assertTrue(bar.winfo_ismapped())
+            bar.entry.focus_force()
+            bar.entry.delete(0, "end")
+            bar.entry.insert(0, value)
+            bar.entry.event_generate("<Return>")
+            root.update()
+
+        def shortcut(combo):
+            frame.focus_force()
+            root.update()
+            frame.event_generate(f"<{combo}>")
+            root.update()
+
+        sketch._set_tool("arc")
+        click((240, 245))
+        click((320, 245))
+        self.assertEqual(sketch._local_count, 0)
+        click((240, 165))
+        self.assertEqual(sketch._geometry[0]["type"], "arc")
+        sketch._set_tool("rectangle", "corner")
+        click((400, 220))
+        click((600, 340))
+        shortcut("Escape")
+        self.assertEqual(sketch._local_count, 5)
+        click((494, 220))
+        self.assertEqual(sketch._selected, [(1, "body")])
+        point("<Control-ButtonPress-1>", (600, 274))
+        point("<ButtonRelease-1>", (600, 274))
+        self.assertEqual(sketch._selected, [(1, "body"), (2, "body")])
+        self.assertIn("Fillet", sketch.commands()["Sketch"])
+        x, y, w, h, _ = next(hit for hit in sketch._hits if hit[-1] == "fillet")
+        click((round(x+w/2), round(y+h/2)))
+        self.assertIsNotNone(sketch._fillet_pair)
+        radius = frame.view.Convert(23)
+        set_number(str(radius))
+        self.assertIsNone(sketch._dimension_index, sketch._size_error)
+        self.assertEqual(sketch._geometry[5]["type"], "arc")
+        self.assertEqual(sketch._constraints[-1]["type"], "radius")
+        self.assertAlmostEqual(sketch._constraints[-1]["value"], radius)
+        sketch.commands()["Shapes"]["Polygon"]()
+        root.update()
+        set_number("2")
+        self.assertTrue(sketch._size_bar.winfo_ismapped())
+        set_number("5")
+        self.assertEqual(sketch.tool, "polygon")
+        click((330, 470))
+        click((380, 470))
+        shortcut("Escape")
+        self.assertEqual(sketch._local_count, 11)
+        self.assertEqual(sketch._constraints[-1]["type"], "regular")
+        # Copy every side of the closed profile, retaining the regular relation.
+        for i in range(6, 11):
+            side = sketch._geometry[i]
+            mid = [(a+b)/2 for a, b in zip(side["start"], side["end"])]
+            x, y = sketch._screen(mid)
+            point("<Control-ButtonPress-1>" if i != 6 else "<ButtonPress-1>", (x, y))
+            point("<ButtonRelease-1>", (x, y))
+        self.assertEqual(sketch._selected_entities(), set(range(6, 11)))
+        shortcut("Control-c")
+        shortcut("Control-v")
+        self.assertEqual(sketch._selected_entities(), set(range(11, 16)))
+        self.assertEqual(len(root.session.result.profiles[key].faces), 3)
+        self.assertEqual(sketch._constraints[-1]["refs"], [[i, "body"] for i in range(11, 16)])
+        click((314, 214))
+        self.assertEqual(sketch._selected, [(0, "body")])
+        shortcut("Control-c")
+        shortcut("Control-v")
+        self.assertEqual(sketch._local_count, 17)
+        shortcut("Control-d")
+        self.assertEqual(sketch._local_count, 18)
+        self.assertNotEqual(sketch._geometry[16]["start"], sketch._geometry[17]["start"])
+        root.session.reload()
+        self.assertEqual(len(root.session.model.get_operation(key)["parameters"]["geometry"]), 18)
 
     def test_shapes_modes_and_snap_distance_during_a_line_chain(self):
         from pathlib import Path
@@ -373,49 +1140,55 @@ class ViewportTests(unittest.TestCase):
 
         # A shallow diagonal must preserve both snapped endpoints. Previously
         # the shorter axis was stretched to match the longer one.
-        choose(125, -72)
+        choose(62, -132)
         click((337, 324))
         click((433, 356))
         guide, = entities()
-        choose(235, 30)
+        choose(235, -27)
         self.assertEqual(sketch.modes["circle"], "corner")
         point("<ButtonPress-1>", (341, 327))
         point("<B1-Motion>", (428, 360))
         self.assertTrue(sketch.find_withtag("snap"))
-        box, = [sketch.coords(i) for i in sketch.find_withtag("preview")
-                if sketch.type(i) == "line" and len(sketch.coords(i)) == 10]
-        self.assertEqual(box[:2], list(sketch._screen(guide["start"])))
-        self.assertEqual(box[4:6], list(sketch._screen(guide["end"])))
+        box, = [item.coords for item in sketch.find_withtag("preview")
+                if item.kind == "line" and len(item.coords) == 10]
+        self.assertEqual(box[:2], tuple(sketch._screen(guide["start"])))
+        self.assertEqual(box[4:6], tuple(sketch._screen(guide["end"])))
+        self.assertTrue(any(item.kind == "stroke" and item.coords[0]["type"] == "circle"
+                            for item in sketch.find_withtag("preview")))
         point("<ButtonRelease-1>", (428, 360))
         _, circle = entities()
         for mid, a, b in zip(circle["centre"], guide["start"], guide["end"]):
             self.assertAlmostEqual(mid, (a + b) / 2)
         self.assertAlmostEqual(8 * circle["radius"] ** 2,
                                sum((a - b)**2 for a, b in zip(guide["start"], guide["end"])))
-        choose(125, 72)
+        choose(142, 33)
         self.assertEqual(sketch.tool, "square")
         self.assertEqual(sketch.modes["square"], "centred")
         click((620, 330))
         click((660, 370))
-        square = entities()[2]
-        self.assertEqual(square["type"], "rectangle")
-        self.assertEqual(square["width"], square["height"])
-        self.assertEqual(sketch._screen(square["centre"]), (620, 330))
+        square = entities()[2:6]
+        self.assertEqual([edge["type"] for edge in square], ["line"]*4)
+        self.assertTrue(any(item["type"] == "equal" for item in sketch._constraints))
+        centre = [(x+y)/2 for x, y in zip(square[0]["start"], square[2]["start"])]
+        self.assertEqual(sketch._screen(centre), (620, 330))
 
-        choose(188, 144)
+        choose(223, 79)
         self.assertEqual(sketch.modes["square"], "corner")
-        choose(125, 72)
+        choose(142, 33)
         self.assertEqual(sketch.modes["square"], "corner")
-        choose(145, 0)
+        choose(142, -33)
         self.assertEqual(sketch.modes["circle"], "corner")
-        choose(235, -30)
+        choose(223, -79)
         self.assertEqual(sketch.modes["circle"], "centred")
         self.assertEqual(sketch.modes["square"], "corner")
 
-        choose(125, -72)
+        choose(62, -132)
         self.assertEqual(sketch.tool, "line")
         # The same pointer position reads the live setting, without changing zoom.
-        nearby = (392, 340)
+        # Offset away from the guide itself as well as its midpoint. A shallow
+        # offset along the line is now a valid point-on-line snap.
+        cx, cy = sketch._screen(circle["centre"])
+        nearby = (cx, cy - 7)
         root.settings["snap_distance_px"] = 3
         point("<Motion>", nearby)
         self.assertFalse(sketch.find_withtag("snap"))
@@ -426,23 +1199,23 @@ class ViewportTests(unittest.TestCase):
         self.assertEqual(sketch.anchor, tuple(circle["centre"]))
         click((460, 470))
         click((575, 375))
-        first, second = entities()[3:]
+        first, second = entities()[6:]
         self.assertEqual(first["start"], circle["centre"])
         self.assertEqual(second["start"], first["end"])
-        x, y = square["centre"]
-        half = square["width"] / 2
-        self.assertEqual(second["end"], [x - half, y - half])
+        self.assertEqual(second["end"], square[3]["start"])
         self.assertEqual(tuple(second["end"]), sketch.anchor)
         self.assertEqual(len(root.session.result.profiles[key].open_edges), 3)  # Guide plus two segments.
         frame.event_generate("<Escape>")
         root.update()
         self.assertIsNone(sketch.tool)
-        choose(125, -72)
+        choose(62, -132)
         click((462, 472))
         self.assertEqual(sketch.anchor, tuple(first["end"]))
+        self.assertTrue(any(c["type"] == "coincident" and c["refs"] == [[7, "start"], [6, "end"]]
+                            for c in sketch._constraints))
         root.session.reload()
         self.assertEqual(root.session.model.get_operation(key)["parameters"]["geometry"],
-                         [guide, circle, square, first, second])
+                         [guide, circle, *square, first, second])
 
         # A sketch consumed by an extrusion stages its chain until the loop closes.
         sketch.finish()
@@ -450,7 +1223,7 @@ class ViewportTests(unittest.TestCase):
         profile_id = root.session.model.operations[4]["id"]
         sketch.enter(profile_id)
         self.wait_for_camera(root, frame)
-        choose(125, -72)
+        choose(62, -132)
         before = path.read_bytes()
         origin = sketch._screen((16, 27))
         click(origin)
@@ -461,6 +1234,7 @@ class ViewportTests(unittest.TestCase):
         click((origin[0] + 5, origin[1]))
         edges = root.session.model.get_operation(profile_id)["parameters"]["geometry"][-3:]
         self.assertEqual(edges[-1]["end"], edges[0]["start"])
+        self.assertEqual([c["type"] for c in sketch._constraints[-3:]], ["coincident"] * 3)
         self.assertFalse(sketch.find_withtag("pending"))
         self.assertFalse(root.session.result.profiles[profile_id].open_edges)
         self.assertNotEqual(path.read_bytes(), before)
@@ -499,6 +1273,8 @@ class ViewportTests(unittest.TestCase):
             root.update()
         self.assertTrue(root.sketch.active)
         self.wait_for_camera(root, frame)
+        frame.focus_force()
+        root.update()
         frame.event_generate("<F2>")
         root.update()
         editor, = [w for w in root.winfo_children() if isinstance(w, OperationEditor)]
@@ -529,6 +1305,61 @@ class ViewportTests(unittest.TestCase):
         self.assertEqual(len(labels()), 7)
         self.assertAlmostEqual(root.session.result.solid.volume, volume + 4 * math.pi * 3.25 ** 2 * 6)
 
+    def test_hover_arrows_seek_through_features_in_document_order(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from app import create_window
+
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "history.json"
+        example = Path(__file__).resolve().parents[1] / "examples" / "l_bracket.json"
+        path.write_bytes(example.read_bytes())
+        root, frame = create_window(path)
+        self.addCleanup(root.destroy)
+        root.update()
+        tree = root.operation_tree
+        session = root.session
+        volume = session.result.solid.volume
+        history = session.model.operations
+        scale = frame.view.Camera().Scale()
+
+        def row(key):
+            return next(i for i, item in enumerate(tree._visible) if item[0] == key)
+
+        def jump(key):
+            i = row(key)
+            y = tree.winfo_y() + i * tree._step + tree._step // 2
+            frame.event_generate("<Motion>", x=tree.winfo_x() + 3 * tree._step, y=y)
+            root.update()
+            left, _, right, _ = tree.bbox("history")
+            x = tree.winfo_x() + (left + right) // 2
+            for event in ("<Motion>", "<ButtonPress-1>", "<ButtonRelease-1>"):
+                frame.event_generate(event, x=x, y=y)
+            root.update()
+            self.assertEqual(session.model.operations, history)
+            self.assertEqual(frame.view.Camera().Scale(), scale)
+            self.assertFalse(tree.find_withtag("history"))
+            self.assertEqual(tree.bbox("timeline")[1] // tree._step, row(key))
+
+        self.assertFalse(tree.find_withtag("history"))
+        jump(history[3]["id"])
+        self.assertEqual(session.model.cursor, 4)
+        self.assertGreater(session.result.solid.volume, volume)
+        for op in history[4:]:
+            self.assertEqual(tree.itemcget(f"label{row(op['id'])}", "fill"), "#848b8c")
+        jump(history[4]["id"])
+        self.assertEqual(session.model.cursor, 5)
+        self.assertIn(history[4]["id"], session.result.profiles)
+        self.assertEqual(session.result.solid_id, history[3]["id"])
+        jump(None)
+        self.assertIsNone(session.result.solid)
+        self.assertEqual(session.model.cursor, 0)
+        jump(history[-1]["id"])
+        root.session.reload()
+        self.assertEqual(session.model.cursor, len(history))
+        self.assertAlmostEqual(session.result.solid.volume, volume)
+
     def test_operation_tree_overlay(self):
         from app import create_window
 
@@ -544,9 +1375,10 @@ class ViewportTests(unittest.TestCase):
         def camera():
             return frame.view.Proj(), frame.view.At(), frame.view.Camera().Scale()
 
-        def click_row(index):
+        def click_row(index, *, icon=False):
             step = tree.winfo_height() // len(labels())
-            x, y = 3 * step // 2, index * step + step // 2
+            x = tree._indent + round(step * (1.25 if icon else 0.5))
+            y = index * step + step // 2
             # Transparent areas pass native pointer events to the viewport.
             x += tree.winfo_x()
             y += tree.winfo_y()
@@ -562,6 +1394,9 @@ class ViewportTests(unittest.TestCase):
         self.assertEqual(expanded[:4], ["Drilled cube", "Base", "Cut hole", "Hole profile"])
         collapsed = expanded[:3] + expanded[4:]
         before = camera()
+        click_row(2, icon=True)
+        self.assertEqual(tree.selected_id, "cut")
+        self.assertEqual(labels(), expanded)
         click_row(2)
         self.assertEqual(labels(), collapsed)
         frame.focus_force()
@@ -712,11 +1547,72 @@ class ViewportTests(unittest.TestCase):
             root.destroy()
         self.assertFalse(camera.moving)
 
+    def test_zoom_refines_circular_rim_and_preserves_edge_picking(self):
+        import math
+        from pathlib import Path
+        from app import create_window
+        from build123d import Solid
+        from manifestcad.model_3d import BuildResult
+        from OCP.BRep import BRep_Tool
+        from OCP.TopLoc import TopLoc_Location
+        from OCP.V3d import V3d_Zpos
+
+        root, frame = create_window(Path(__file__).resolve().parents[1] / "examples" / "l_bracket.json")
+        self.addCleanup(root.destroy)
+        root.update()
+        radius = 18.
+        cylinder = Solid.make_cylinder(radius, 50)
+        frame.display(BuildResult(cylinder, "boss", {}, {}))
+        view = frame.view
+        view.SetProj(V3d_Zpos)
+
+        def triangles():
+            return sum(BRep_Tool.Triangulation_s(face.wrapped, TopLoc_Location()).NbTriangles()
+                       for face in cylinder.faces())
+
+        def rim(angle):
+            return view.Convert(radius * math.sin(angle), radius * math.cos(angle), 50.)
+
+        initial = triangles()
+        x, y = rim(0)
+        frame.event_generate("<ButtonPress-1>", x=x, y=y)
+        frame.event_generate("<ButtonRelease-1>", x=x, y=y)
+        picked, = frame.selection.selected
+        self.assertEqual(picked.kind, "edge")
+        for _ in range(3):
+            frame.camera.zoom_at(*rim(0), 18)
+            self.wait_for_camera(root, frame)
+        self.assertGreater(triangles(), initial * 2)
+        self.assertEqual(frame.selection.selected, (picked,))
+        x, y = rim(0.021)
+        frame.event_generate("<Motion>", x=x, y=y)
+        self.assertEqual(frame.selection.hovered, picked)
+        frame.event_generate("<Control-ButtonPress-1>", x=x, y=y)
+        frame.event_generate("<ButtonRelease-1>", x=x, y=y)
+        self.assertEqual(frame.selection.selected, ())
+        # Just inside the refined rim the end face is still easy to select.
+        frame.event_generate("<Motion>", x=x, y=y+80)
+        self.assertEqual(frame.selection.hovered.kind, "face")
+        self.assertAlmostEqual(cylinder.volume, math.pi * radius**2 * 50)
+
+    def drilled_cube(self):
+        """Later demo features can cover or shrink the bore used by the picking probes."""
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from app import create_window, DEMO_PART
+        from manifestcad.parametric_model import ParametricModel
+
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "drilled.json"
+        cube = ParametricModel.load(DEMO_PART).active_document(cursor=3)
+        ParametricModel.create(path, document=cube)
+        return create_window(path)
+
     def test_hover_and_pick_drilled_cube(self):
         from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
-        from app import create_window
 
-        root, frame = create_window()
+        root, frame = self.drilled_cube()
         self.addCleanup(root.destroy)
         root.update()
         view, context = frame.view, frame.context
@@ -768,11 +1664,10 @@ class ViewportTests(unittest.TestCase):
         self.assertEqual(context.NbSelected(), 0)
 
     def test_normal_to_selected_face_and_clear_on_rebuild(self):
-        from app import create_window
         from manifestcad.model_3d import BuildResult
         from manifestcad.ui import SelectionState
 
-        root, frame = create_window()
+        root, frame = self.drilled_cube()
         self.addCleanup(root.destroy)
         root.update()
         view = frame.view

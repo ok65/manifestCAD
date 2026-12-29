@@ -112,8 +112,8 @@ def _boundaries(entities):
         except Exception as exc:
             raise ValueError(f"Sketch entity {entity.get('id', index)}: {exc}") from exc
 
-    if not loops and not edges:
-        raise ValueError("Sketch requires non-construction geometry")
+    # A sketch can consist entirely of construction guides. Its editable
+    # geometry stays in the document while its extrusion profile is empty.
     closed, open_edges = _split_edges(edges)
     if closed:
         chains = Wire.combine(closed, tol=TOLERANCE)
@@ -158,14 +158,33 @@ def _filled_faces(loops):
             yield face
 
 
-def build_profile(parameters: dict[str, Any], plane: Plane) -> SketchProfile:
-    if parameters.get("constraints", []) != []:
-        raise ValueError("Sketch constraints are not supported yet")
+def build_profile(parameters: dict[str, Any], plane: Plane, solid=None, solid_id=None) -> SketchProfile:
     geometry = parameters["geometry"]
     if not isinstance(geometry, list):
         raise ValueError("Sketch geometry must be an array")
+    if any(isinstance(item, dict) and "source" in item for item in geometry):
+        raise ValueError("Model references must be stored in sketch constraints")
+    constraints = parameters.get("constraints", [])
+    solved = None
+    if constraints != []:
+        from .constraints import bind_constraints, model_sources
+        from .projections import project
+        from .solver import solve, validate
+
+        # Resolve against the body immediately before this sketch. References
+        # participate in solving but never contribute edges to the profile.
+        projected = project(solid, solid_id, plane) if model_sources(constraints) else []
+        bound = bind_constraints(geometry, constraints, projected)
+        combined = [*geometry, *projected]
+        try:
+            validate(combined, bound)
+        except ValueError:
+            if not projected:
+                raise
+            solved = solve(combined, bound)[:len(geometry)]
+            geometry = solved
     if not geometry:
         return SketchProfile(plane, ())
     loops, open_edges = _boundaries(geometry)
     faces = tuple(plane.from_local_coords(face) for face in _filled_faces(loops))
-    return SketchProfile(plane, faces, tuple(plane.from_local_coords(edge) for edge in open_edges))
+    return SketchProfile(plane, faces, tuple(plane.from_local_coords(edge) for edge in open_edges), solved)

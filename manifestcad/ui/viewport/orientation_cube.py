@@ -1,6 +1,9 @@
 """Native, camera-relative navigation widget for the lower left of the view."""
 from pathlib import Path
 
+from ..theme import MINT, TEXT
+from .appearance import occt_color
+
 CORNER_OFFSET = 82  # Centre in pixels from each window edge.
 
 
@@ -10,7 +13,6 @@ def create_orientation_cube():
     from OCP.Aspect import Aspect_TOTP_LEFT_LOWER
     from OCP.Font import Font_FA_Bold
     from OCP.Graphic3d import Graphic3d_TMF_TriedronPers, Graphic3d_TransformPers, Graphic3d_Vec2i
-    from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
     from OCP.TCollection import TCollection_AsciiString
     from OCP.V3d import V3d_Xneg, V3d_Xpos, V3d_Yneg, V3d_Ypos, V3d_Zneg, V3d_Zpos
 
@@ -25,10 +27,11 @@ def create_orientation_cube():
     cube.SetFont(TCollection_AsciiString("Segoe UI"))
     cube.SetFontHeight(16)
     cube.Attributes().TextAspect().Aspect().SetTextFontAspect(Font_FA_Bold)
-    cube.SetBoxColor(Quantity_Color(0.14, 0.41, 0.50, Quantity_TOC_RGB))
-    cube.SetBoxTransparency(0.8)
+    cube.SetBoxColor(occt_color("#797979"))
+    cube.SetBoxTransparency(0.72)
+    cube.DynamicHilightAttributes().SetColor(occt_color(MINT))
     cube.DynamicHilightAttributes().ShadingAspect().SetTransparency(0.7)
-    cube.SetTextColor(Quantity_Color(0.012, 0.028, 0.034, Quantity_TOC_RGB))
+    cube.SetTextColor(occt_color(TEXT))
     for side, label in (
         (V3d_Zpos, "TOP"), (V3d_Zneg, "BOT"),
         (V3d_Xneg, "LEFT"), (V3d_Xpos, "RIGHT"),
@@ -47,7 +50,6 @@ def create_benchy(cube):
     """Centre the display-only 3DBenchy mesh in the cube's pixel coordinates."""
     from OCP.AIS import AIS_Triangulation
     from OCP.Graphic3d import Graphic3d_MaterialAspect, Graphic3d_NOM_PLASTER
-    from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
     from OCP.RWStl import RWStl
     from OCP.gp import gp_Pnt, gp_Trsf, gp_Vec
 
@@ -64,7 +66,7 @@ def create_benchy(cube):
     boat.Attributes().SetupOwnShadingAspect()
     shading = boat.Attributes().ShadingAspect()
     shading.SetMaterial(Graphic3d_MaterialAspect(Graphic3d_NOM_PLASTER))
-    shading.SetColor(Quantity_Color(0.90, 0.23, 0.01, Quantity_TOC_RGB))
+    shading.SetColor(occt_color("#e08043"))
     boat.SetTransformPersistence(cube.TransformPersistence())
     boat.SetZLayer(cube.ZLayer())
     boat.SetInfiniteState(True)

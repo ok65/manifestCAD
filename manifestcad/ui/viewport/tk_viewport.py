@@ -4,9 +4,10 @@ import tkinter as tk
 
 from ...model_3d import BuildResult, CameraController
 from ..radial.radial_menu import RadialMenu
-from ..selection.picking import enable_picking, read_selection
+from ..selection.picking import enable_picking, read_selection, redisplay_body
 from ..selection.selection_state import SelectionState
-from .appearance import shaded_shape
+from ..theme import FREE
+from .appearance import body_shape, occt_color, overlay_shape, refine_curves
 from .native_window import create_view
 from .measurement_overlay import MeasurementOverlay
 from .orientation_cube import create_benchy, create_orientation_cube
@@ -25,12 +26,17 @@ class TkViewport(tk.Frame):
         # OCCT paints the background. Tk erasing it on expose can blank the OpenGL view.
         super().__init__(parent, background="", borderwidth=0, highlightthickness=0)
         self.context, self.view = create_view(self)
+        self._curves = {}
         self.camera = CameraController(self.view, timer=self, on_frame=self._camera_frame)
         self.camera.isometric(animate=False)
         self._orientation_cube = create_orientation_cube()
         self._benchy = create_benchy(self._orientation_cube)
         self.measurements = MeasurementOverlay(self.context, self.view)
         self._solid_id = None
+        self._body = None
+        self._intersector = None
+        self.view_mode = "shaded"
+        self._profile_ids = {}
         self._pan_start = None
         self._left_press = None
         self.menu = RadialMenu(self, menu_commands) if menu_commands else None
@@ -52,12 +58,89 @@ class TkViewport(tk.Frame):
         self.bind("<Key-n>", lambda event: self.normal_to_selection())
 
     def _camera_frame(self):
+        if not self.camera.moving:
+            self._refine_curves()
         self.event_generate("<<CameraChanged>>")
+
+    def display_geometry(self, shape, geometry, mode, selection_mode):
+        """Give each curved presentation a tolerance in the units of this view."""
+        from build123d import GeomType
+
+        if (any(face.geom_type != GeomType.PLANE for face in geometry.faces())
+                or any(edge.geom_type != GeomType.LINE for edge in geometry.edges())):
+            refine_curves(shape, self.view.Convert(1))
+            self._curves[shape] = geometry
+        self.context.Display(shape, mode, selection_mode, False)
+
+    def remove_geometry(self, shape):
+        self._curves.pop(shape, None)
+        self.context.Remove(shape, False)
+
+    def _refine_curves(self):
+        """Refine at the end of a zoom gesture, never on every animation frame."""
+        pixel_size = self.view.Convert(1)
+        changed = [shape for shape in self._curves if refine_curves(shape, pixel_size)]
+        if not changed:
+            return
+        # Hover highlights also carry their own cached mesh. Detect again at the
+        # pointer so a stationary mouse keeps the highlight through a wheel zoom.
+        hovering = self.context.HasDetected()
+        self.context.ClearDetected(False)
+        for shape in changed:
+            if shape is self._body:
+                redisplay_body(self.context, shape, self._curves[shape])
+            else:
+                self.context.Redisplay(shape, False, True)
+        if hovering:
+            x, y = self.winfo_pointerxy()
+            self.detect_at(x - self.winfo_rootx(), y - self.winfo_rooty())
+        self.view.Redraw()
+
+    @property
+    def has_solid(self):
+        return self._solid_id is not None
 
     @property
     def selection(self) -> SelectionState:
         """Read the current transient hover and selection from the viewport."""
-        return read_selection(self.context, self._solid_id)
+        return read_selection(self.context, self._solid_id, self._profile_ids)
+
+    def detect_at(self, x, y, *, redraw=False):
+        """Use OCCT's pixel tolerance and owner priorities for hover and click alike."""
+        self.context.MoveTo(x, y, self.view, redraw)
+        return self.context.DetectedOwner()
+
+    def probe(self, x, y, *, plane=None):
+        """Return a world point on a sketch plane or the nearest solid face at a pixel."""
+        from build123d import Vector
+        from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
+        from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
+
+        px, py, pz, dx, dy, dz = self.view.ConvertWithProj(round(x), round(y))
+        if plane is not None:
+            start = Vector(px, py, pz)
+            direction = Vector(dx, dy, dz)
+            normal = plane.z_dir
+            denominator = direction.dot(normal)
+            if abs(denominator) < 1e-12:
+                return None
+            distance = (plane.origin - start).dot(normal) / denominator
+            return start + direction * distance
+
+        if self._body is None:
+            return None
+        if self._intersector is None:
+            self._intersector = IntCurvesFace_ShapeIntersector()
+            self._intersector.Load(self._body.Shape(), 1e-7)
+        # ConvertWithProj starts at the near plane. Restrict the ray to the
+        # visible depth interval, including off-axis rays in perspective.
+        ray = gp_Lin(gp_Pnt(px, py, pz), gp_Dir(dx, dy, dz))
+        camera = self.view.Camera()
+        depth = (camera.ZFar() - camera.ZNear()) / ray.Direction().Dot(camera.Direction())
+        self._intersector.PerformNearest(ray, 0.0, depth)
+        if self._intersector.IsDone() and self._intersector.NbPnt():
+            return Vector(self._intersector.Pnt(1))
+        return None
 
     def display(self, result: BuildResult, *, fit: bool = True, visible_profiles=()):
         from OCP.AIS import AIS_Shape
@@ -65,21 +148,34 @@ class TkViewport(tk.Frame):
 
         if self.menu:
             self.menu.cancel()
+        # Re-enter computed mode after Display so OCCT projects the new body
+        # using the current hidden-edge style, including Partial's dotted lines.
+        computed = self.view.ComputedMode()
+        if computed:
+            self.view.SetComputedMode(False)
         self.measurements.clear(redraw=False)
         had_selection = self.context.NbSelected() > 0
         self.context.ClearDetected(False)
         self.context.ClearSelected(False)
         self.context.RemoveAll(False)
+        self._curves.clear()
+        self._profile_ids.clear()
         self.context.Display(self._orientation_cube, False)
         self.context.Display(self._benchy, 0, -1, False)
-        fit = fit or self._solid_id is None
+        # Sketch edits can regenerate repeatedly before the first solid exists.
+        fit = fit or (self._solid_id is None and result.solid is not None)
         self._solid_id = result.solid_id
+        self._body = None
+        self._intersector = None
         if result.solid is not None:
-            shape = shaded_shape(result.solid)
-            self.context.Display(shape, 1, AIS_Shape.SelectionMode_s(TopAbs_FACE), False)
-            enable_picking(self.context, shape, result.solid)
+            self._body = body_shape(result.solid)
+            mode = 1 if self.view_mode == "shaded" else 0
+            self.display_geometry(self._body, result.solid, mode, AIS_Shape.SelectionMode_s(TopAbs_FACE))
+            enable_picking(self.context, self._body, result.solid)
         for operation_id in visible_profiles:
-            self.show_profile(result.profiles[operation_id])
+            self.show_profile(result.profiles[operation_id], operation_id=operation_id)
+        if computed:
+            self.view.SetComputedMode(True)
         if fit and (result.solid is not None or visible_profiles):
             self.camera.fit(animate=False)
         else:
@@ -88,19 +184,49 @@ class TkViewport(tk.Frame):
         if had_selection:
             self.event_generate("<<SelectionChanged>>")
 
-    def show_profile(self, profile, *, editing=False):
-        """Show exact sketch wireframes without adding them to solid picking."""
-        from OCP.AIS import AIS_Shape
-        from OCP.Graphic3d import Graphic3d_ZLayerId_Topmost
-        from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
+    def set_view_mode(self, mode):
+        """Change the body's presentation while preserving picks and camera pose."""
+        if mode not in ("shaded", "wireframe", "partial", "line"):
+            raise ValueError(f"Unknown view mode: {mode}")
+        if mode == self.view_mode:
+            return
+        # OCCT reads the context's hidden-line flag when entering computed mode.
+        # Leave it first so switching Partial <-> Line also rebuilds the projection.
+        if self.view.ComputedMode():
+            self.view.SetComputedMode(False)
+        drawer = self.context.DefaultDrawer()
+        if mode == "partial":
+            drawer.EnableDrawHiddenLine()
+        else:
+            drawer.DisableDrawHiddenLine()
+        if self._body is not None:
+            self.context.SetDisplayMode(self._body, 1 if mode == "shaded" else 0, False)
+        if mode in ("partial", "line"):
+            self.view.SetComputedMode(True)
+        self.view_mode = mode
+        self.view.Redraw()
 
-        for shape in (*profile.faces, *profile.open_edges):
-            lines = AIS_Shape(shape.wrapped)
-            lines.SetColor(Quantity_Color(0.01, 0.08, 0.52, Quantity_TOC_RGB))
+    def show_profile(self, profile, *, operation_id=None):
+        """Pick a free sketch by its outlines, leaving the face inside accessible."""
+        from build123d import Compound
+
+        shapes = (*profile.faces, *profile.open_edges)
+        if operation_id is not None and shapes:
+            shapes = (Compound([edge for shape in shapes for edge in shape.edges()]),)
+        for shape in shapes:
+            lines = overlay_shape(shape)
+            lines.SetColor(occt_color(FREE))
             lines.SetWidth(2.0)
-            if editing:
-                lines.SetZLayer(Graphic3d_ZLayerId_Topmost)
-            self.context.Display(lines, 0, -1, False)
+            self.display_geometry(lines, shape, 0, -1 if operation_id is None else 0)
+            if operation_id is not None:
+                self._profile_ids[lines] = operation_id
+                lines.GlobalSelOwner().SetPriority(9)
+
+    def hide_profile(self, operation_id):
+        """Suppress the idle outline while the sketch editor owns these edges."""
+        for shape, key in self._profile_ids.items():
+            if key == operation_id:
+                self.context.Erase(shape, False)
 
     def fit(self):
         self.camera.fit()
@@ -118,6 +244,8 @@ class TkViewport(tk.Frame):
     def _resize(self, event):
         if event.width > 1 and event.height > 1:
             self.view.MustBeResized()
+            if not self.camera.moving:
+                self._refine_curves()
 
     def _escape(self, event):
         if self.menu and self.menu.active:
@@ -126,12 +254,18 @@ class TkViewport(tk.Frame):
             self.measurements.clear()
 
     def _open_menu(self, event):
+        self.open_menu(event.x, event.y)
+
+    def open_menu(self, x, y, *, from_tree=False):
         if self.menu is None or self._left_press is not None or self._pan_start is not None:
             return
         self.camera.stop()
         self.focus_set()
-        self._hover(event)
-        self.menu.open(event.x, event.y, self.selection)
+        if from_tree:
+            self.context.ClearDetected(True)
+        else:
+            self.detect_at(x, y, redraw=True)
+        self.menu.open(x, y, self.selection)
 
     def _leave(self, event):
         if self.menu is None or not self.menu.active:
@@ -140,7 +274,7 @@ class TkViewport(tk.Frame):
     def _hover(self, event):
         if self.menu and self.menu.active:
             return
-        self.context.MoveTo(event.x, event.y, self.view, True)
+        self.detect_at(event.x, event.y, redraw=True)
 
     def _start_left(self, event):
         if self.menu:
@@ -167,8 +301,7 @@ class TkViewport(tk.Frame):
         from OCP.AIS import AIS_ViewCubeOwner
 
         if self._left_press is not None:
-            self.context.MoveTo(event.x, event.y, self.view, False)
-            owner = self.context.DetectedOwner()
+            owner = self.detect_at(event.x, event.y)
             if isinstance(owner, AIS_ViewCubeOwner):
                 self.context.ClearDetected(False)
                 self.camera.snap_to(owner.MainOrientation())
@@ -177,11 +310,20 @@ class TkViewport(tk.Frame):
         self._left_press = None
         self._pan_start = None
 
+    def select_profile(self, operation_id):
+        """Link a tree selection to the same native outline used for a direct pick."""
+        owner = next((lines.GlobalSelOwner() for lines, key in self._profile_ids.items()
+                      if key == operation_id), None)
+        self.select_owner(owner)
+
     def select_owner(self, owner, *, toggle=False):
         """Keep native selection authoritative for both single and additive picks."""
         if toggle and owner is None:
             return
-        before = self.selection.selected
+        before = self.selection
+        # Profiles are whole operations, outside the additive measurement selection.
+        if before.selected_profile or (owner and owner.Selectable() in self._profile_ids):
+            toggle = False
         if toggle:
             self.context.AddOrRemoveSelected(owner, False)
         elif owner is None:
@@ -189,7 +331,8 @@ class TkViewport(tk.Frame):
         else:
             self.context.SetSelected(owner, False)
         self.view.Redraw()
-        if before != self.selection.selected:
+        after = self.selection
+        if (before.selected, before.selected_profile) != (after.selected, after.selected_profile):
             self.event_generate("<<SelectionChanged>>")
 
     def _start_pan(self, event):
@@ -224,11 +367,14 @@ class TkViewport(tk.Frame):
             self.menu.cancel()
         self.camera.stop()
         # Release the OpenGL view while Tk still owns a valid HWND.
+        self.event_generate("<<ViewportClosing>>")
         self.measurements.clear(redraw=False)
         self.measurements = self._benchy = None
         self.context.RemoveAll(False)
+        self._curves.clear()
+        self._intersector = None
         self.view.Remove()
         # Tk widgets can outlive their windows in reference cycles. Drop the
         # native handles now so repeated windows do not retain GPU buffers.
-        self._orientation_cube = self.camera = self.context = self.view = None
+        self._body = self._orientation_cube = self.camera = self.context = self.view = None
         super().destroy()
