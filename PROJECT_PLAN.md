@@ -169,3 +169,67 @@ Keep the first usable release single-body and sketch/extrude focused. Multiple b
 - [x] S1.5 Add example, update documentation and rerun full regression suite.
 - [ ] S2.1 Spike native OCCT AIS viewport integration.
 - [ ] S2.2 Prove selection and overlay interface.
+
+## Future Features Backlog
+
+43 feature candidates · Unprioritised · 21 implemented · 22 open
+
+Strikethrough marks features available in the desktop app.
+
+### General features (5)
+
+- ~~Save, load and new document~~ — New and Open with autosave after completed edits.
+- Part and assembly document types — Part documents are available. Assembly documents are pending.
+- Traffic-light build status indicators
+- Problem diagnosis tool
+- ~~Radial menu for viewport and overlay controls~~ — Camera, view modes and tree visibility.
+
+### Modelling operations (8)
+
+- ~~Cut~~
+- ~~Extrude~~
+- Fillet
+- Chamfer
+- Revolved extrusion
+- Revolved cut
+- ~~Measurement tool~~
+- Hole wizard
+
+### Sketch tools (15)
+
+- ~~Smart dimension~~ — Select geometry and choose **mm** to set a length, radius, spacing or offset.
+- ~~Rectangle / square~~
+- ~~Circle~~
+- ~~Arc~~
+- ~~Fillet~~
+- Trim
+- Slot
+- Text
+- Spline
+- Point
+- Offset entities
+- Mirror entities
+- Linear pattern
+- Circular pattern
+- ~~Polygon~~
+
+### Sketch constraints (9)
+
+- ~~Coincident~~
+- ~~Horizontal~~
+- ~~Vertical~~
+- ~~Midpoint~~
+- ~~Centre~~ — Snap to a centre or constrain two centres to coincide.
+- ~~Collinear~~
+- ~~Perpendicular~~
+- ~~Parallel~~
+- ~~Equal~~ — Equal line lengths.
+
+### Assembly mates (6)
+
+- Coincident
+- Perpendicular
+- Offset distance
+- Offset angle
+- Concentric
+- Tangent
